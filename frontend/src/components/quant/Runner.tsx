@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Play, Plus, Trash2 } from "lucide-react"
+import { ChevronLeft, Play, Plus, Trash2 } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { Load } from "@/components/shared"
 import { Button, Card, CardTitle, Checkbox, Empty, Field, Input, Notice, Select } from "@/components/ui"
@@ -7,6 +7,7 @@ import { request, useSend } from "@/lib/api"
 import type { Analysis } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ColumnPicker, type Column, type Dataset } from "./common"
+import { type Question, QUESTIONS } from "./questions"
 
 interface Param {
   name: string; label: string; type: "column" | "columns" | "columns_group" | "number" | "select" | "text" | "boolean"
@@ -18,8 +19,69 @@ const groupWord = (p: Param) => (p.name === "blocks" ? "步驟" : "構面")
 
 export const useKinds = () => useQuery({ queryKey: ["analysis-kinds"], queryFn: () => request<Kind[]>("GET", "/analysis-kinds"), staleTime: Infinity })
 
-export function Runner({ datasets, selected, onSelect, onDone }:
-  { datasets: Dataset[]; selected?: Dataset; onSelect: (id: number) => void; onDone: (a: Analysis) => void }) {
+interface RunnerProps { datasets: Dataset[]; selected?: Dataset; onSelect: (id: number) => void; onDone: (a: Analysis) => void }
+const MODE = "quant-mode"
+
+export function Runner(props: RunnerProps) {
+  const [mode, setMode] = useState(() => localStorage.getItem(MODE) === "pro" ? "pro" : "plain")
+  return (
+    <div className="space-y-4">
+      <div role="group" aria-label="選擇方式" className="inline-flex max-w-full flex-wrap gap-1 rounded-md bg-sunken p-1">
+        {([["plain", "用問題選（白話）"], ["pro", "自己選統計方法"]] as const).map(([v, label]) => (
+          <button type="button" key={v} aria-pressed={mode === v} onClick={() => { localStorage.setItem(MODE, v); setMode(v) }}
+            className={cn("rounded px-3 py-1.5 text-muted hover:text-ink", mode === v && "bg-surface font-medium text-brand shadow-sm")}>{label}</button>
+        ))}
+      </div>
+      {mode === "plain" ? <PlainRunner {...props} /> : <MethodRunner {...props} />}
+    </div>
+  )
+}
+
+function PlainRunner({ datasets, selected, onSelect, onDone }: RunnerProps) {
+  const q = useKinds()
+  const [picked, setPicked] = useState<Question>()
+  if (!picked) return (
+    <Card className="space-y-5">
+      <CardTitle sub="選最接近的一個就好，選錯可以再回來換。">你想知道什麼？</CardTitle>
+      {QUESTIONS.map((g) => (
+        <section key={g.group}>
+          <h3 className="mb-2 text-[13px] text-muted">{g.group}</h3>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {g.items.map((i) => (
+              <button type="button" key={i.q} onClick={() => setPicked(i)} className="min-w-0 rounded-md border border-line px-3 py-2.5 text-left hover:border-brand hover:bg-brand-soft">
+                <span className="block font-medium">{i.q}</span>
+                <span className="mt-0.5 block text-[13px] text-muted">{i.eg}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </Card>
+  )
+  return (
+    <Load q={q}>{(kinds) => {
+      const kind = kinds.find((k) => k.kind === picked.kind)
+      if (!kind) return <Empty title="找不到這個分析方法" />
+      return (
+        <Card className="min-w-0">
+          <Button variant="ghost" size="sm" className="mb-2 -ml-2" onClick={() => setPicked(undefined)}><ChevronLeft />換一個問題</Button>
+          <CardTitle sub={`會使用「${kind.label}」，寫論文時就用這個名稱。`}>{picked.q}</CardTitle>
+          {picked.tip && <p className="mb-3 text-[13px]">{picked.tip}</p>}
+          {kind.needs_dataset && !datasets.length ? <Notice>要先有資料才能分析。請到「資料集」分頁，上傳 Google 表單或 Excel 匯出的檔案。</Notice> : <>
+            {kind.needs_dataset && datasets.length > 1 && (
+              <Field label="用哪一份資料？" className="mb-3 max-w-md">
+                <Select value={selected?.id} onChange={(e) => onSelect(Number(e.target.value))}>{datasets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</Select>
+              </Field>
+            )}
+            <ParamForm key={`${picked.q}-${kind.needs_dataset ? selected?.id : 0}`} kind={kind} ask={picked.ask} dataset={kind.needs_dataset ? selected : undefined} onDone={onDone} />
+          </>}
+        </Card>
+      )
+    }}</Load>
+  )
+}
+
+function MethodRunner({ datasets, selected, onSelect, onDone }: RunnerProps) {
   const q = useKinds()
   const [kind, setKind] = useState("descriptives")
   return (
@@ -68,7 +130,9 @@ export function Runner({ datasets, selected, onSelect, onDone }:
   )
 }
 
-function ParamForm({ kind, dataset, onDone }: { kind: Kind; dataset?: Dataset; onDone: (a: Analysis) => void }) {
+function ParamForm({ kind, ask, dataset, onDone }: { kind: Kind; ask?: Question["ask"]; dataset?: Dataset; onDone: (a: Analysis) => void }) {
+  const params = kind.params.map((p) => ({ ...p, ...(ask?.[p.name] && { label: ask[p.name].label, help: ask[p.name].help }) }))
+  const extra = ask ? params.filter((p) => !p.required && !ask[p.name]) : []
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries(kind.params.map((p) => [p.name,
     p.type === "columns" ? [] : p.type === "columns_group" ? [{ name: `${groupWord(p)} 1`, cols: [] }] : p.type === "boolean" ? !!p.default : String(p.default ?? "")])))
   const [title, setTitle] = useState("")
@@ -78,35 +142,44 @@ function ParamForm({ kind, dataset, onDone }: { kind: Kind; dataset?: Dataset; o
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const params: Record<string, unknown> = {}
-    for (const p of kind.params) {
+    const body: Record<string, unknown> = {}
+    for (const p of params) {
       const v = values[p.name]
       if (p.type === "columns_group") {
         const used = (v as Group[]).filter((g) => g.cols.length)
         const names = used.map((g) => g.name.trim())
         if (names.some((n) => !n) || new Set(names).size !== names.length) return setError(`「${p.label}」每一組都要有不重複的名稱。`)
-        if (used.length) params[p.name] = Object.fromEntries(used.map((g) => [g.name.trim(), g.cols]))
+        if (used.length) body[p.name] = Object.fromEntries(used.map((g) => [g.name.trim(), g.cols]))
         else if (p.required) return setError(`請在「${p.label}」至少一組指派欄位。`)
       } else if (p.type === "columns") {
-        if ((v as string[]).length) params[p.name] = v
+        if ((v as string[]).length) body[p.name] = v
         else if (p.required) return setError(`請勾選「${p.label}」。`)
       } else if (p.type === "number") {
-        if (v !== "") params[p.name] = Number(v)
-      } else if (v !== "") params[p.name] = v
+        if (v !== "") body[p.name] = Number(v)
+      } else if (v !== "") body[p.name] = v
     }
-    run.mutate({ dataset_id: dataset?.id ?? null, kind: kind.kind, title, params })
+    run.mutate({ dataset_id: dataset?.id ?? null, kind: kind.kind, title, params: body })
   }
+
+  const field = (p: Param) => <ParamField key={p.name} p={p} value={values[p.name]} set={(v) => set(p.name, v)}
+    columns={(dataset?.columns ?? []).filter((c) => !p.numeric_only || c.dtype === "numeric")} />
+  const titleField = <Field label="結果標題（可留空）"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind.label} /></Field>
 
   return (
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
-        {kind.params.map((p) => <ParamField key={p.name} p={p} value={values[p.name]} set={(v) => set(p.name, v)}
-          columns={(dataset?.columns ?? []).filter((c) => !p.numeric_only || c.dtype === "numeric")} />)}
-        <Field label="結果標題（可留空）"><Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind.label} /></Field>
+        {params.filter((p) => !extra.includes(p)).map(field)}
+        {!ask && titleField}
       </div>
+      {ask && (
+        <details>
+          <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">更多設定（可以不管）</summary>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">{extra.map(field)}{titleField}</div>
+        </details>
+      )}
       {error && <Notice tone="bad">{error}</Notice>}
       {run.error && <Notice tone="bad">{run.error.message}</Notice>}
-      <Button type="submit" loading={run.isPending}><Play />執行分析</Button>
+      <Button type="submit" loading={run.isPending}><Play />{ask ? "看結果" : "執行分析"}</Button>
     </form>
   )
 }

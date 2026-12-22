@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "samples"))
 from make_survey import make  # noqa: E402
 
 from app import stats as engine  # noqa: E402
+from app.stats import plain  # noqa: E402
 
 SCALES = {"自我效能": ["se1", "se2", "se3", "se4_r", "se5"], "工作壓力": ["st1", "st2", "st3", "st4", "st5_r"],
           "職業倦怠": [f"bo{i}" for i in range(1, 6)], "社會支持": [f"ss{i}" for i in range(1, 5)]}
@@ -33,6 +34,8 @@ def df():
 def run(df, kind, **params):
     res = engine.run(df, kind, params)
     json.dumps(res, allow_nan=False)  # 不可含 NaN／Infinity
+    p = plain.explain(kind, engine.base.validate(df, engine.REGISTRY[kind].params, params), res)
+    assert p and p["answer"] and all(p["points"]) and "None" not in str(p) and "nan" not in str(p)  # 每種分析都要有白話解讀
     assert set(res) == {"tables", "figures", "checks", "text", "stats"}
     for c in res["checks"]:  # 建議的替代方案必須能直接執行
         if c["alternative"]:
@@ -42,7 +45,7 @@ def run(df, kind, **params):
 
 def test_registry_has_all_kinds():
     expected = ("descriptives frequencies reliability efa correlation regression hierarchical_regression paired_t wilcoxon "
-                "independent_t mannwhitney anova kruskal chi_square assumptions power cfa mediation moderation multilevel")
+                "independent_t mannwhitney anova ancova kruskal chi_square assumptions power cfa mediation moderation multilevel")
     assert set(engine.REGISTRY) == set(expected.split())
 
 
@@ -258,3 +261,51 @@ def test_efa_oblimin_recovers_correlated_factors():
     assert abs(abs(np.asarray(s["factor_corr"])[0, 1]) - .5) < .08
     L = np.abs(np.asarray(list(s["loadings"].values())))
     assert np.allclose(L.max(axis=1), .8, atol=.08) and (L.min(axis=1) < .1).all()
+
+
+def _classes(seed=3, gain=6.0, slope_b=.8, k=2, n=30):
+    rng = np.random.default_rng(seed)
+    rows = []
+    for i in range(k):
+        pre = rng.normal(60 + 3 * i, 10, n)
+        slope = slope_b if i else .8
+        rows += [{"班級": "甲乙丙"[i], "前測": a, "後測": 20 + slope * (a - 60) + 50 + gain * i + e} for a, e in zip(pre, rng.normal(0, 5, n))]
+    return pd.DataFrame(rows)
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_ancova_matches_statsmodels(k):
+    from statsmodels.stats.anova import anova_lm
+
+    d = _classes(k=k)
+    r = run(d, "ancova", dv="後測", group="班級", covariate="前測")
+    e = d.rename(columns={"班級": "g", "前測": "x", "後測": "y"})
+    fit = smf.ols("y ~ C(g) + x", e).fit()
+    ref, inter = anova_lm(fit, typ=2), anova_lm(smf.ols("y ~ C(g) * x", e).fit(), typ=2)
+    s = r["stats"]
+    assert s["F"] == pytest.approx(ref.loc["C(g)", "F"]) and s["p"] == pytest.approx(ref.loc["C(g)", "PR(>F)"])
+    assert s["covariate_F"] == pytest.approx(ref.loc["x", "F"])
+    assert s["slope_F"] == pytest.approx(inter.loc["C(g):x", "F"]) and s["slope_p"] == pytest.approx(inter.loc["C(g):x", "PR(>F)"])
+    at = fit.get_prediction(pd.DataFrame({"g": sorted(e.g.unique()), "x": e.x.mean()}))
+    got = {a["group"]: a for a in s["adjusted_means"]}
+    assert [got[g]["mean"] for g in sorted(got)] == pytest.approx(list(at.predicted_mean))
+    assert [got[g]["se"] for g in sorted(got)] == pytest.approx(list(at.se_mean))
+    if k == 2:
+        assert s["posthoc"][0]["p"] == pytest.approx(s["p"])
+
+
+def test_ancova_plain_direction_and_slope_warning():
+    up = run(_classes(), "ancova", dv="後測", group="班級", covariate="前測")
+    p = {"dv": "後測", "group": "班級", "covariate": "前測"}
+    assert "「乙」的後測比「甲」高" in plain.explain("ancova", p, up)["answer"]
+    bad = run(_classes(slope_b=-.8), "ancova", dv="後測", group="班級", covariate="前測")
+    assert bad["checks"][0]["status"] == "fail" and "先不要下結論" in plain.explain("ancova", p, bad)["answer"]
+
+
+def test_plain_direction_matches_data():
+    d = pd.DataFrame({"g": ["a"] * 20 + ["b"] * 20, "pre": np.arange(40.) % 7, "y": np.r_[np.arange(20.) % 5, np.arange(20.) % 5 + 9]})
+    d["post"] = d.pre - 3 + np.arange(40) % 2
+    for kind, p, want in (("independent_t", {"dv": "y", "group": "g"}, "「b」的y比「a」高"), ("mannwhitney", {"dv": "y", "group": "g"}, "「b」的y比「a」高"),
+                          ("paired_t", {"pre": "pre", "post": "post"}, "比「pre」低"), ("wilcoxon", {"pre": "pre", "post": "post"}, "比「pre」低")):
+        assert want in plain.explain(kind, p, run(d, kind, **p))["answer"], kind
+    assert plain.explain("anova", {"dv": "y"}, {"stats": {}, "figures": []}) is None  # 舊結果欄位不齊時不顯示

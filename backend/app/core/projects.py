@@ -28,6 +28,31 @@ SKELETON: list[tuple[str, int, list[str]]] = [
     ("討論、結論與建議", 9000, ["綜合討論", "結論", "實務建議", "研究限制與未來研究方向"]),
 ]
 
+# 其他論文類型的章節安排（依教育類碩博士論文常見寫法）
+_INTRO = ("緒論", 6000, ["研究動機與目的", "研究問題", "名詞釋義", "研究範圍與限制"])
+_END = ("結論與建議", 6000, ["結論", "建議"])
+OUTLINES: dict[str, list[tuple[str, int, list[str]]]] = {
+    "mixed": SKELETON,
+    "survey": [
+        _INTRO,
+        ("文獻探討", 15000, ["變項一之意涵與相關理論", "變項二之意涵與相關理論", "變項三之意涵與相關理論", "各變項之相關研究"]),
+        ("研究設計與實施", 8000, ["研究架構", "研究對象", "研究方法與工具", "研究流程", "資料處理"]),
+        ("研究結果與討論", 14000, ["各變項之現況分析", "不同背景變項之差異分析", "各變項之相關分析", "各變項之預測或結構關係分析", "綜合討論"]),
+        _END],
+    "experiment": [
+        _INTRO,
+        ("文獻探討", 15000, ["教學方法之意涵與理論", "學習成效之意涵與理論", "其他變項之意涵與理論", "教學方法與學習成效之相關研究"]),
+        ("研究設計與實施", 9000, ["研究設計", "研究對象", "教學設計與流程", "研究工具", "研究流程", "資料分析"]),
+        ("研究結果與討論", 12000, ["研究樣本之基本資料分析", "教學對學習成效之影響", "不同背景變項對學習成效之影響", "綜合討論"]),
+        _END],
+    "qualitative": [
+        _INTRO,
+        ("文獻探討", 15000, ["核心概念一之意涵與理論", "核心概念二之意涵與理論", "相關研究"]),
+        ("研究方法與實施", 9000, ["研究方法", "研究場域與參與者", "研究架構與流程", "資料蒐集與分析", "研究信實度", "研究倫理"]),
+        ("研究結果與討論", 15000, ["研究問題一之結果", "研究問題二之結果", "困難與解決策略", "綜合討論"]),
+        _END],
+}
+
 
 def project_dir(slug: str) -> Path:
     if not SLUG_RE.match(slug):
@@ -58,7 +83,7 @@ def _set_meta(con: sqlite3.Connection, **kv: str) -> None:
     con.executemany("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", list(kv.items()))
 
 
-def create(name: str, description: str = "", slug: str | None = None) -> str:
+def create(name: str, description: str = "", slug: str | None = None, outline: str = "mixed") -> str:
     from . import gitsvc
 
     if slug and not SLUG_RE.match(slug):
@@ -70,7 +95,7 @@ def create(name: str, description: str = "", slug: str | None = None) -> str:
     db.init_db(root / "project.sqlite")
     with db.session(root / "project.sqlite") as con:
         _set_meta(con, name=name, description=description, created_at=datetime.now().isoformat(timespec="seconds"))
-        for n, (title, words, secs) in enumerate(SKELETON, 1):
+        for n, (title, words, secs) in enumerate(OUTLINES[outline], 1):
             cid = con.execute(
                 "INSERT INTO chapters(number,title,target_words) VALUES(?,?,?)", (n, title, words)
             ).lastrowid

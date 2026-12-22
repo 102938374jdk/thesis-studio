@@ -12,7 +12,7 @@ from .. import db
 from ..core import projects
 from ..deps import Con, Root
 from .. import stats as engine
-from ..stats import data
+from ..stats import data, plain
 
 router = APIRouter(prefix="/api/projects/{slug}", tags=["量化分析"])
 global_router = APIRouter(prefix="/api", tags=["量化分析"])
@@ -135,18 +135,22 @@ def delete_dataset(dataset_id: int, con: Con, root: Root):
     return {"ok": True}
 
 
+def _explained(row: dict) -> dict:
+    return {**row, "plain": plain.explain(row["kind"], row["params"], row["result"])}
+
+
 def _analysis(con: sqlite3.Connection, analysis_id: int) -> dict:
     row = db.row_to_dict(con.execute("SELECT * FROM analyses WHERE id=?", (analysis_id,)).fetchone())
     if row is None:
         raise HTTPException(404, "找不到分析結果")
-    return row
+    return _explained(row)
 
 
 @router.get("/analyses")
 def list_analyses(con: Con, kind: str | None = None):
-    if kind:
-        return db.all_dicts(con.execute("SELECT * FROM analyses WHERE kind=? ORDER BY id DESC", (kind,)))
-    return db.all_dicts(con.execute("SELECT * FROM analyses ORDER BY id DESC"))
+    rows = (con.execute("SELECT * FROM analyses WHERE kind=? ORDER BY id DESC", (kind,)) if kind
+            else con.execute("SELECT * FROM analyses ORDER BY id DESC"))
+    return [_explained(r) for r in db.all_dicts(rows)]
 
 
 @router.get("/analyses/{analysis_id}")

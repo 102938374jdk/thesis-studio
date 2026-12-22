@@ -4,6 +4,7 @@ from __future__ import annotations
 from itertools import combinations
 
 import numpy as np
+import statsmodels.api as sm
 from scipy import stats as st
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.oneway import anova_oneway
@@ -302,3 +303,81 @@ def kruskal(df, p):
     return result(tables, [_group_bar(dv, parts)], [], text,
                   {"H": H, "df": k - 1, "p": pv, "epsilon2": eps, "n": n,
                    "posthoc": [{"a": a, "b": b, "z": z, "p": q} for a, b, z, q in posthoc]})
+
+
+@register("ancova", "共變數分析", "比較", "扣除前測差異後比較各組後測；含迴歸斜率同質性檢定與調整後平均數",
+          [par("dv", "依變項（後測）", "column", numeric_only=True), par("group", "分組變項", "column"),
+           par("covariate", "共變量（前測）", "column", numeric_only=True)])
+def ancova(df, p):
+    dv, group, cov = p["dv"], p["group"], p["covariate"]
+    if len({dv, group, cov}) < 3:
+        raise AnalysisError("後測、分組與前測必須是三個不同的欄位。")
+    d, _ = complete(df, [dv, group, cov], 6, varying=[dv, cov])
+    dv, group, parts, _ = _groups(d, p, min_per=3)
+    note = f"有效 *N* = {len(d)}" + (f"（listwise 排除 {len(df) - len(d)} 筆缺失資料）" if len(d) < len(df) else "") + "。"
+    names = [g for g, _ in parts]
+    label = d[group].map(lambda v: f"{v:g}" if isinstance(v, float) else str(v)).to_numpy()
+    y, x = d[dv].to_numpy(float), d[cov].to_numpy(float)
+    xc = x - x.mean()
+    G = np.column_stack([(label == g).astype(float) for g in names])
+    k, n = len(names), len(d)
+    if any(np.ptp(x[label == g]) == 0 for g in names):
+        raise AnalysisError(f"有組別的「{cov}」全部相同，無法檢定迴歸斜率是否一致。")
+    if n <= 2 * k:
+        raise AnalysisError("樣本數不足以進行共變數分析。")
+    full = sm.OLS(y, np.column_stack([G, xc])).fit()  # 各組截距＋共同斜率；共變量置中，故截距即調整後平均數
+    slopes = sm.OLS(y, np.column_stack([G, G * xc[:, None]])).fit()
+    if full.ssr <= 1e-10 * max(((y - y.mean()) ** 2).sum(), 1):
+        raise AnalysisError("前測與組別可完全解釋後測（殘差為零），請確認沒有選到同一份分數。")
+    dfe, mse = n - k - 1, full.ssr / (n - k - 1)
+    ss_g = sm.OLS(y, np.column_stack([np.ones(n), xc])).fit().ssr - full.ssr
+    ss_c = sm.OLS(y, G).fit().ssr - full.ssr
+    F, Fc = ss_g / (k - 1) / mse, ss_c / mse
+    pv, pc = float(st.f.sf(F, k - 1, dfe)), float(st.f.sf(Fc, 1, dfe))
+    eta, etac = ss_g / (ss_g + full.ssr), ss_c / (ss_c + full.ssr)
+    Fs = (full.ssr - slopes.ssr) / (k - 1) / (slopes.ssr / (n - 2 * k)) if slopes.ssr > 0 else np.inf
+    ps = float(st.f.sf(Fs, k - 1, n - 2 * k))
+    V, m = np.asarray(full.cov_params()), np.asarray(full.params)
+    tcrit = st.t.ppf(.975, dfe)
+    adj = [{"group": g, "mean": m[i], "se": np.sqrt(V[i, i])} for i, g in enumerate(names)]
+    pairs, m_tests = [], k * (k - 1) / 2
+    for i, j in combinations(range(k), 2):
+        md, se = m[i] - m[j], np.sqrt(V[i, i] + V[j, j] - 2 * V[i, j])
+        pairs.append({"a": names[i], "b": names[j], "mean_diff": md, "se": se, "p": min(1.0, float(2 * st.t.sf(abs(md / se), dfe)) * m_tests)})
+    resid = np.asarray(full.resid)
+    lw, lp = _levene([(g, resid[label == g]) for g in names])
+    norm = normality(resid)
+    checks = [check("迴歸斜率同質性", "fail" if ps < .05 else "pass", f"*F*({k - 1}, {n - 2 * k}) = {f2(Fs)}, {pt(ps)}",
+                    "各組的前測與後測關係不同，不適合直接解讀共變數分析，建議改報告組別與前測的交互作用。" if ps < .05 else ""),
+              check("殘差變異數同質性", "warn" if lp < .05 else "pass", f"Levene *F* = {f2(lw)}, {pt(lp)}",
+                    "各組殘差的離散程度不同，結果需保守解讀。" if lp < .05 else ""),
+              check("殘差常態性", norm[0], norm[3], "" if norm[0] == "pass" else "殘差偏離常態，樣本較小時需保守解讀。")]
+    text = (f"以{cov}為共變量進行單因子共變數分析。迴歸斜率同質性檢定{'達' if ps < .05 else '未達'}顯著，*F*({k - 1}, {n - 2 * k}) = {f2(Fs)}，{pt(ps)}，"
+            f"{'不符合' if ps < .05 else '符合'}同質性假設。排除{cov}的影響後，不同{group}在{dv}上的差異{'達' if pv < .05 else '未達'}顯著，"
+            f"*F*({k - 1}, {dfe}) = {f2(F)}，{pt(pv)}，淨 η² = {nz(eta)}。調整後平均數：" + "、".join(f"{a['group']} = {f2(a['mean'])}" for a in adj) + "。")
+    if ps < .05:
+        text += "因不符合迴歸斜率同質性假設，上述組間比較不宜直接解讀。"
+    elif k > 2 and pv < .05:
+        sig = [f"{q['a']}{'高於' if q['mean_diff'] > 0 else '低於'}{q['b']}（{pt(q['p'])}）" for q in pairs if q["p"] < .05]
+        text += f"Bonferroni 事後比較顯示：{'；'.join(sig)}。" if sig else "Bonferroni 事後比較未發現任兩組間有顯著差異。"
+    ys = {g: y[label == g] for g in names}
+    xs = {g: x[label == g] for g in names}
+    tables = [
+        table("各組前後測與調整後平均數", [("g", group), ("n", "n", 1), ("pre", "前測 M"), ("psd", "前測 SD"), ("post", "後測 M"), ("sd", "後測 SD"), ("adj", "調整後 M"), ("se", "SE", 1), ("ci", "95% CI")],
+              [{"g": a["group"], "n": str(len(ys[a["group"]])), "pre": f2(xs[a["group"]].mean()), "psd": f2(xs[a["group"]].std(ddof=1)),
+                "post": f2(ys[a["group"]].mean()), "sd": f2(ys[a["group"]].std(ddof=1)), "adj": f2(a["mean"]), "se": f2(a["se"]),
+                "ci": f"[{f2(a['mean'] - tcrit * a['se'])}, {f2(a['mean'] + tcrit * a['se'])}]"} for a in adj],
+              f"{note} 調整後平均數以 {cov} = {f2(x.mean())} 估計。"),
+        table("迴歸斜率同質性檢定", [("src", "來源"), ("f", "F", 1), ("df", "df", 1), ("p", "p", 1)],
+              [{"src": f"{group} × {cov}", "f": f2(Fs), "df": f"{k - 1}, {n - 2 * k}", "p": fp(ps)}]),
+        table("共變數分析摘要表", [("src", "來源"), ("ss", "SS", 1), ("df", "df", 1), ("ms", "MS", 1), ("f", "F", 1), ("p", "p", 1), ("es", "淨 η²")],
+              [{"src": f"共變量（{cov}）", "ss": f2(ss_c), "df": "1", "ms": f2(ss_c), "f": f2(Fc), "p": fp(pc), "es": nz(etac)},
+               {"src": f"組間（{group}）", "ss": f2(ss_g), "df": str(k - 1), "ms": f2(ss_g / (k - 1)), "f": f2(F), "p": fp(pv), "es": nz(eta)},
+               {"src": "誤差", "ss": f2(full.ssr), "df": str(dfe), "ms": f2(mse), "f": "", "p": "", "es": ""}], "型 III 平方和。")]
+    if k > 2:
+        tables.append(table("事後比較（Bonferroni）", [("pair", "比較"), ("md", "調整後平均差"), ("se", "SE", 1), ("p", "p", 1)],
+                            [{"pair": f"{q['a']} − {q['b']}", "md": f2(q["mean_diff"]), "se": f2(q["se"]), "p": fp(q["p"])} for q in pairs]))
+    return result(tables, [{"type": "bar", "title": f"各組{dv}調整後平均數", "x": "name", "series": ["mean"],
+                            "data": [{"name": a["group"], "mean": a["mean"]} for a in adj]}], checks, text,
+                  {"F": F, "df_between": k - 1, "df_error": dfe, "p": pv, "partial_eta2": eta, "covariate_F": Fc, "covariate_p": pc,
+                   "slope_F": Fs, "slope_p": ps, "levene_p": lp, "adjusted_means": adj, "posthoc": pairs, "n": n})

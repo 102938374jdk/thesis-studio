@@ -12,7 +12,7 @@ def upload(client, P, data=None, name="survey.csv"):
 
 def test_analysis_kinds(client):
     kinds = client.get("/api/analysis-kinds").json()
-    assert len(kinds) == 20
+    assert len(kinds) == 21
     for k in kinds:
         assert {"kind", "label", "group", "description", "needs_dataset", "params"} <= set(k)
 
@@ -46,6 +46,7 @@ def test_dataset_transforms_analysis_flow(client, P):
                                            "params": {"pre": "pre_burnout", "post": "post_burnout"}})
     assert r.status_code == 200, r.text
     a = r.json()
+    assert a["plain"]["answer"] and a["plain"]["points"]
     assert a["title"] and a["result"]["tables"] and a["params"]["pre"] == "pre_burnout"
     assert client.get(f"{P}/analyses?kind=paired_t").json()[0]["id"] == a["id"]
     assert client.get(f"{P}/analyses/{a['id']}").json()["result"] == a["result"]

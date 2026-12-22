@@ -67,6 +67,15 @@ function Detail({ a, onSelect }: { a: Analysis; onSelect: (id?: number) => void 
         <h2 className="min-w-0 text-base font-semibold break-words">{a.title}</h2>
         <Button variant="danger" size="sm" onClick={() => setConfirm(true)}><Trash2 />刪除</Button>
       </div>
+      {a.plain && (
+        <Card className="border-brand/40">
+          <CardTitle>白話解讀</CardTitle>
+          <p className="text-base font-semibold break-words">{a.plain.answer}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 break-words">{a.plain.points.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          {a.plain.next && <p className="mt-2 break-words"><span className="font-medium">接下來：</span>{a.plain.next}</p>}
+          <p className="mt-3 text-[13px] text-muted">這段是給你看懂用的；論文請用下方的表格和「APA 文字敘述」。</p>
+        </Card>
+      )}
       {checks.length > 0 && (
         <Card>
           <CardTitle>前提檢查</CardTitle>

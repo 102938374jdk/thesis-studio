@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
@@ -17,6 +17,7 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     slug: str | None = None
+    outline: Literal["mixed", "survey", "experiment", "qualitative"] = "mixed"
 
 
 class ProjectPatch(BaseModel):
@@ -35,7 +36,7 @@ def list_projects() -> list[dict[str, Any]]:
 
 @global_router.post("/projects")
 def create_project(body: ProjectIn) -> dict[str, Any]:
-    return projects.info(projects.create(body.name.strip(), body.description, body.slug))
+    return projects.info(projects.create(body.name.strip(), body.description, body.slug, body.outline))
 
 
 @global_router.post("/projects/demo")

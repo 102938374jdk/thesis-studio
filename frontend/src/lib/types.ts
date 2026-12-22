@@ -35,6 +35,7 @@ export interface Revision {
 }
 export interface Analysis {
   id: number; dataset_id: number | null; kind: string; title: string; params: Record<string, unknown>; result: AnalysisResult; created_at: string
+  plain?: { answer: string; points: string[]; next: string } | null
 }
 export interface ResultTable {
   title: string; columns: { key: string; label: string; align?: string; italic?: boolean }[]; rows: Record<string, unknown>[]; note?: string

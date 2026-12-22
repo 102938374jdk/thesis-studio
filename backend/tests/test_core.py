@@ -5,7 +5,8 @@ import zipfile
 import pytest
 from docx import Document
 
-from app.core import apa, grounding
+from app import db
+from app.core import apa, grounding, projects
 
 ZH = {"id": 1, "lang": "zh", "type": "article", "title": "教師效能研究", "authors": [{"family": "王", "given": "小明"}, {"family": "李", "given": "大華"}],
       "year": "2020", "container": "教育學刊", "volume": "12", "issue": "3", "pages": "1-20", "doi": "", "url": "", "publisher": ""}
@@ -292,3 +293,13 @@ def test_extra_hosts_are_exact(monkeypatch, tmp_path):
     assert get("mine-8321.app.github.dev") == 200 and get("other-8321.app.github.dev") == 400
     post = lambda o: c.post("/api/projects", json={"name": ""}, headers={"Origin": o, **cookie}).status_code  # noqa: E731
     assert post("https://mine-8321.app.github.dev") == 422 and post("https://other-8321.app.github.dev") == 403
+
+
+def test_project_outlines(client):
+    for outline, want in (("survey", "不同背景變項之差異分析"), ("experiment", "教學設計與流程"), ("qualitative", "研究信實度"), ("mixed", "混合方法統整")):
+        slug = client.post("/api/projects", json={"name": f"架構 {outline}", "outline": outline}).json()["slug"]
+        with db.session(projects.db_path(slug)) as con:
+            titles = [r["title"] for r in con.execute("SELECT title FROM sections")]
+            assert con.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 5
+        assert want in titles
+    assert client.post("/api/projects", json={"name": "x", "outline": "bad"}).status_code == 422
