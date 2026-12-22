@@ -11,7 +11,7 @@ const axis = { fontSize: 12, fill: "var(--color-muted)" }
 
 export function Figure({ figure: f }: { figure: Record<string, any> }) {
   return (
-    <figure className="min-w-0 rounded-md border border-line p-3">
+    <figure className={`min-w-0 rounded-md border border-line p-3 ${f.type === "forest" ? "col-span-full" : ""}`}>
       {f.title && <figcaption className="mb-2 text-[13px] font-medium">{f.title}</figcaption>}
       <Body f={f} />
     </figure>
@@ -41,7 +41,7 @@ function Body({ f }: { f: Record<string, any> }) {
       {f.type === "line" ? (
         <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
           {grid}{common}
-          {series.map((s, i) => <Line key={s} dataKey={(d) => d[s]} name={s} stroke={COLORS[i % 6]} strokeDasharray={DASH[i % 6]} strokeWidth={2} dot={f.dots === true || data.length <= 12} isAnimationActive={false} />)}
+          {series.map((s, i) => <Line key={s} dataKey={(d) => d[s]} name={s} stroke={COLORS[i % 6]} strokeDasharray={DASH[i % 6]} strokeWidth={2} dot={(f.dots === true || data.length <= 12) && { strokeDasharray: "0" }} isAnimationActive={false} />)}
         </LineChart>
       ) : (
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barCategoryGap={hist ? 1 : "20%"}>
@@ -99,7 +99,7 @@ function Forest({ f }: { f: Record<string, any> }) {
     .map(t).filter((v) => Number.isFinite(v))
   const min = Math.min(...ends), max = Math.max(...ends), pad = (max - min) * 0.05 || 1
   const lo = min - pad, hi = max + pad
-  const labelW = 150, plotW = 260, gap = 24, rowH = 24, top = 26
+  const labelW = Math.min(280, Math.ceil(Math.max(60, ...all.map((r) => textWidth(r.label))))) + 4, plotW = 260, gap = 24, rowH = 24, top = 26
   const valueW = Math.ceil(Math.max(...all.map((r) => textWidth(value(r))), textWidth(predText), textWidth("估計值 [CI]"))) + 8
   const x0 = labelW + gap, x1 = x0 + plotW, W = x1 + gap + valueW
   const x = (v: number) => x0 + ((t(v) - lo) / (hi - lo)) * plotW
