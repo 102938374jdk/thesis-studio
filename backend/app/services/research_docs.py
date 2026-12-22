@@ -52,7 +52,7 @@ def build(kind: str, info: dict[str, str]) -> bytes:
         p("", *[f"{w}簽名：＿＿＿＿＿＿＿＿　　日期：＿＿＿年＿＿月＿＿日" for w in who])
 
     me = [f"研究生：{v['author']}（{v['school']}）", f"指導教授：{v['advisor']}", f"聯絡方式：{v['contact']}"]
-    intro = f"我是{v['school']}的研究生{v['author']}，正在進行論文「{v['topic']}」。研究目的：{v['purpose']}"
+    intro = f"我是{v['school']}的研究生{v['author']}，正在進行論文「{v['topic']}」。研究目的：{v['purpose'].rstrip('。')}。"
 
     if kind == "consent_interview":
         p("您好：", intro + "誠摯邀請您接受訪談。請先閱讀以下說明，有任何疑問都可以直接詢問。")
