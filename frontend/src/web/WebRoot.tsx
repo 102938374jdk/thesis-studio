@@ -26,7 +26,7 @@ export function WebRoot({ children }: { children: ReactNode }) {
   if (!r.ready) return <Screen title="論文工作台">{r.text || "啟動中"}…<p className="mt-2 text-[13px]">第一次開啟要下載工具，需要等一下；之後會快很多。</p></Screen>
   return <>
     {hasCloud ? <CloudScope>{children}</CloudScope> : children}
-    {!r.stats && <p role="status" className="fixed bottom-3 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-md border border-line bg-surface px-3 py-1.5 text-[13px] text-muted shadow-sm">{r.text || "背景載入統計工具"}…</p>}
+    {!r.stats && <p role="status" className="sticky bottom-0 z-30 border-t border-line bg-surface px-3 py-1 text-center text-[13px] text-muted md:ml-56">{r.text || "背景載入統計工具"}…</p>}
   </>
 }
 

@@ -50,7 +50,7 @@ export default function Home() {
         </div>
       </header>
       <Load q={q}>{(ps) => ps.length === 0
-        ? <Empty title="還沒有專案" action={<Button onClick={() => setEdit({ mode: "new" })}><Plus />新增專案</Button>}>新增後會自動建立第一章到第五章的空白骨架。想先看完整流程，可以建立範例專案。</Empty>
+        ? <Empty title="還沒有專案" action={<Button onClick={() => setEdit({ mode: "new" })}><Plus />新增專案</Button>}>新增時選研究類型，會自動排好章節和步驟。想先看完整流程，可以建立範例專案。</Empty>
         : <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {ps.map((p) => (
             <li key={p.slug} className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
