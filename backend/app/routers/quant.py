@@ -30,6 +30,9 @@ class TransformIn(BaseModel):
     min: float | None = None
     max: float | None = None
     min_valid: int | None = None
+    rules: str | None = None
+    op: str | None = None
+    value: str | None = None
 
 
 class AnalysisIn(BaseModel):

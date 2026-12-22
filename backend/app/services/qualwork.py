@@ -11,7 +11,6 @@ from typing import Any
 from fastapi import HTTPException
 
 from .. import db
-from ..stats.base import nz, result, table
 from .coding import interviewee_sentences
 
 SOURCES = {"interview": ("訪談", "訪"), "focus": ("焦點團體", "焦"), "observation": ("觀察紀錄", "觀"),
@@ -22,6 +21,21 @@ MEMOS = {"memo": "分析備忘", "reflection": "研究省思", "decision": "決�
 TABLES = {"participants": "受訪者與資料一覽", "codebook": "編碼簿", "themes": "主題、類別與編碼", "sources": "各主題的資料來源",
           "paradigm": "主軸編碼典範模式", "saturation": "編碼飽和情形", "agreement": "編碼一致性"}
 BACKGROUND = ("date", "place", "minutes", "kind")  # attributes 中不屬於受訪者背景的鍵
+
+
+# 網頁版的統計套件是用到才載入，這裡不可匯入 app.stats；以下與 stats.base 的格式相同
+def nz(x: float | None) -> str:
+    """兩位小數、不寫前導零。"""
+    return "—" if x is None else f"{x:.2f}".replace("-0.", "-.").removeprefix("0") if abs(x) < .995 else f"{x:.2f}"
+
+
+def table(title: str, columns: list[tuple[str, str]], rows: list[dict], note: str) -> dict:
+    return {"title": title, "rows": rows, "note": note,
+            "columns": [{"key": k, "label": l, "align": "right" if i else "left"} for i, (k, l) in enumerate(columns)]}
+
+
+def result(tables: list[dict], text: str) -> dict:
+    return {"tables": tables, "figures": [], "checks": [], "text": text, "stats": {}}
 
 
 def docx_text(data: bytes) -> str:

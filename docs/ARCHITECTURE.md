@@ -46,6 +46,8 @@ UI 與訊息全為台灣繁體中文。
 | POST P/analyses | `{dataset_id,kind,title?,params}` → 執行並存檔；參數錯誤 400 且訊息說明怎麼修 |
 
 kinds：`descriptives` `frequencies` `reliability`(α、ω、題總相關、刪題後 α) `efa`(KMO、Bartlett、因素負荷) `correlation`(pearson/spearman/kendall) `regression`(多元，含 VIF、殘差檢定) `hierarchical_regression` `paired_t`(差異分數、dz、CI；自動附常態檢查) `wilcoxon` `independent_t`(Levene、自動 Welch) `mannwhitney` `anova`(含事後比較、Welch) `ancova`(斜率同質性、調整後平均數、Bonferroni) `kruskal` `chi_square` `assumptions`(常態、同質、VIF 體檢) `power`(G*Power 式：t 獨立/配對、ANOVA、相關、多元迴歸；a priori／post hoc／敏感度) `cfa`(semopy；CFI/TLI/RMSEA/SRMR、CR、AVE) `mediation`(bootstrap CI、固定 seed) `moderation`(中心化、簡單斜率) `multilevel`(隨機截距、ICC) `sem`(潛在變項路徑、直接／間接／總效果、蒙地卡羅 CI) `cluster`(Ward／K 平均、輪廓係數、樹狀圖)。
+`stats/design.py`：`rm_anova` `friedman` `two_way_anova` `mixed_anova` `group_differences` `manova` `logistic`；`stats/survey.py`：`item_analysis` `one_sample_t` `partial_correlation` `multiple_response` `goodness_of_fit` `rater_agreement` `common_method` `data_check`。
+轉換另有 `recode {column,name,rules}`、`standardize {column,name}`、`exclude {column|"__row__",op,value}`（保留原始列索引，「第 N 筆」永遠指原始資料）。
 
 ## 模組 3（質性）　`routers/qual.py`
 - POST P/deidentify/preview `{text, custom_terms?:[{term,replacement}]}` → `{masked, hits:[{start,end,text,type:"姓名|電話|手機|電子郵件|身分證|地址|學校機構|日期|自訂",replacement}], notice}`。**不存任何東西**。start/end 對應輸入原文。
@@ -55,6 +57,16 @@ kinds：`descriptives` `frequencies` `reliability`(α、ω、題總相關、刪�
 - GET P/quotes?code_id=&include_children=true → `[{id,quote,transcript_id,title,participant,code_id,code_name,memo}]`
 - GET P/code-matrix → `{codes:[{id,name}],transcripts:[{id,title,participant}],matrix:[[n]]}`
 - POST P/transcripts/{id}/suggest-codes → `{provider,suggestions:[{name,start,end,quote,reason}]}`；用 `provider_for_sensitive()`；AI 的 quote 必須逐字存在於原文，否則丟棄。離線：以 jieba 關鍵詞＋重複出現語句給候選。
+
+- 逐字稿 `attributes`：固定鍵 `kind,date,place,minutes`，其餘是受訪者背景；PATCH P/transcripts/{id} `{title,participant,attributes}`；POST P/transcripts/read-file 讀 .docx 回傳文字，不儲存。
+- 編碼另有 `include,exclude,role`，存在 `code_notes`。引述附 `ref`：`資料類型-代號-日期-第幾段`。
+- `routers/qualwork.py`：P/qual/{overview,agreement,saturation,cooccurrence,search?q=}、GET P/qual/tables/{kind}、POST P/qual/tables `{kind}`（存成 `analyses.kind=qual_*`，重存會更新，寫作頁可直接插入）、GET P/qual/export/{kind}、POST P/codings/bulk、P/second-codings、P/memos。
+- 第二位編碼者存在 `second_codings`，刻意與 `codings` 分開，不影響任何既有統計。
+- `services/qualwork.py` 不可匯入 `app.stats`：網頁版的統計套件是用到才載入。
+- 後來才加的表列在 `db.ADDED`：舊專案開啟時補建；空表不計入雲端同步比對。
+
+## 研究文件　`routers/research_docs.py`
+- GET P/research-docs、PUT P/research-docs/info、GET P/research-docs/{kind}（docx）。基本資料存在 `meta.research_info`。
 
 ## 模組 5　`routers/instruments.py`
 - GET P/instruments、GET P/instruments/{id} → `{id,name,kind,spec,items:[{id,position,dimension,text,reversed,probes}]}`；POST `{name,kind,spec,items?}`；PATCH `{name,spec}`；DELETE。

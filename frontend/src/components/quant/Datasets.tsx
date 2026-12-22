@@ -7,10 +7,26 @@ import { nf } from "@/lib/utils"
 import { ColumnPicker, type Column, type Dataset, type Transform } from "./common"
 
 const DTYPE = { numeric: "數值", text: "文字", datetime: "日期" }
-const TYPES: Record<string, string> = { reverse: "反向計分", mean: "平均", sum: "加總", difference: "差異分數", center: "中心化" }
+const TYPES: Record<string, string> = { reverse: "反向計分", mean: "平均", sum: "加總", difference: "差異分數", center: "中心化", recode: "重新編碼（分組）", standardize: "標準化（z 分數）", exclude: "排除資料" }
+const HELP: Record<string, string> = {
+  reverse: "反向題用：讓分數方向和其他題一致。",
+  mean: "把同一面向的幾題平均成一個分數。",
+  sum: "把幾題加成總分。",
+  difference: "例如後測減前測，得到進步分數。",
+  center: "每個分數減掉平均，常用在交互作用分析前。",
+  recode: "把原本的值分成新的類別，例如分數分高低組、合併人數少的選項。",
+  standardize: "換算成「離平均幾個標準差」，方便比較不同量尺的分數。",
+  exclude: "把無效問卷排除在分析外。原始檔不會更動，刪除這個步驟就還原。已合成或標準化的欄位若要不含這些人，請先做排除。",
+}
+const OPS: Record<string, string> = { eq: "等於", ne: "不等於", lt: "小於", le: "小於或等於", gt: "大於", ge: "大於或等於", missing: "是空白（沒填）" }
+const ROW = "__row__"
+type Step = Transform & { rules?: string; op?: string; value?: string }
 
-const describe = (t: Transform) =>
-  t.type === "reverse" ? `${t.columns?.join("、")}（量尺 ${t.min}–${t.max}）`
+const describe = (t: Step) =>
+  t.type === "recode" ? `${t.name} = ${t.column} 重新編碼（${t.rules}）`
+    : t.type === "standardize" ? `${t.name} = ${t.column} 的 z 分數`
+    : t.type === "exclude" ? `排除「${t.column === ROW ? "第幾筆" : t.column}」${OPS[t.op ?? ""]}${t.op === "missing" ? "" : ` ${t.value}`}的資料`
+    : t.type === "reverse" ? `${t.columns?.join("、")}（量尺 ${t.min}–${t.max}）`
     : t.type === "difference" ? `${t.name} = ${t.minuend} − ${t.subtrahend}`
       : t.type === "center" ? `${t.name} = ${t.column} 中心化`
         : `${t.name} = ${t.columns?.join("、")}`
@@ -72,7 +88,7 @@ function Detail({ ds }: { ds: Dataset }) {
   return (
     <>
       <Card>
-        <CardTitle sub="反向計分會產生「欄名_r」新欄，原欄不變。">資料轉換</CardTitle>
+        <CardTitle sub="轉換只影響分析用的資料，原始檔不變；反向計分會產生「欄名_r」新欄。">資料轉換</CardTitle>
         <TransformForm ds={ds} />
         {ds.transforms.length > 0 && (
           <ul className="mt-4 divide-y divide-line border-t border-line">
@@ -139,7 +155,9 @@ function TransformForm({ ds }: { ds: Dataset }) {
     e.preventDefault()
     add.mutate(type === "reverse" ? { type, columns: cols, min: Number(v.min), max: Number(v.max) }
       : type === "difference" ? { type, name: v.name, minuend: v.minuend, subtrahend: v.subtrahend }
-        : type === "center" ? { type, name: v.name, column: v.column }
+        : type === "center" || type === "standardize" ? { type, name: v.name, column: v.column }
+        : type === "recode" ? { type, name: v.name, column: v.column, rules: v.rules }
+        : type === "exclude" ? { type, column: v.column, op: v.op, value: v.op === "missing" ? undefined : v.value }
           : { type, name: v.name, columns: cols, min_valid: v.min_valid ? Number(v.min_valid) : undefined })
   }
 
@@ -159,11 +177,26 @@ function TransformForm({ ds }: { ds: Dataset }) {
           <Field label="量尺最小值"><Input type="number" step="any" required {...bind("min")} /></Field>
           <Field label="量尺最大值"><Input type="number" step="any" required {...bind("max")} /></Field>
         </>}
-        {type !== "reverse" && <Field label="新欄位名稱"><Input required {...bind("name")} /></Field>}
+        {type !== "reverse" && type !== "exclude" && <Field label="新欄位名稱"><Input required {...bind("name")} /></Field>}
         {(type === "mean" || type === "sum") && <Field label="最少有效題數" hint="留空代表全部都要作答"><Input type="number" min={1} {...bind("min_valid")} /></Field>}
         {type === "difference" && <>{colSelect("minuend", "被減欄位（如後測）")}{colSelect("subtrahend", "減去欄位（如前測）")}</>}
-        {type === "center" && colSelect("column", "欄位")}
+        {(type === "center" || type === "standardize") && colSelect("column", "欄位")}
+        {type === "recode" && <>
+          {colSelect("column", "原本的欄位", ds.columns)}
+          <Field label="規則" hint="例：1-3=低; 4-5=高　或　七年級,八年級=低年段; 其他=缺失"><Input required {...bind("rules")} /></Field>
+        </>}
+        {type === "exclude" && <>
+          <Field label="看哪一欄">
+            <Select {...bind("column")} required>
+              <option value="">請選擇</option><option value={ROW}>第幾筆（資料健檢列出的號碼）</option>
+              {ds.columns.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="條件"><Select {...bind("op")} required><option value="">請選擇</option>{Object.entries(OPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Field>
+          {v.op !== "missing" && <Field label="值" hint="「等於／不等於」可填多個，用頓號或逗號分開"><Input required {...bind("value")} /></Field>}
+        </>}
       </div>
+      <p className="text-xs text-muted">{HELP[type]}</p>
       {multi && <ColumnPicker columns={numeric} value={cols} onChange={setCols} />}
       <Button type="submit" loading={add.isPending} disabled={multi && !cols.length}>套用轉換</Button>
     </form>

@@ -5,7 +5,7 @@ import { QUESTIONS } from "./questions"
 const items = QUESTIONS.flatMap((g) => g.items)
 
 test("每個問題都對應到後端存在的方法與參數", () => {
-  const src = ["descriptive", "compare", "models", "cfa", "sem", "cluster", "power"].map((f) => readFileSync(`../backend/app/stats/${f}.py`, "utf8")).join("\n")
+  const src = ["descriptive", "compare", "models", "cfa", "sem", "cluster", "power", "design", "survey"].map((f) => readFileSync(`../backend/app/stats/${f}.py`, "utf8")).join("\n")
   for (const i of items) {
     expect(src, i.kind).toContain(`@register("${i.kind}"`)
     for (const p of Object.keys(i.ask)) expect(src, `${i.kind}.${p}`).toContain(`par("${p}"`)

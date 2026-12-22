@@ -1,6 +1,7 @@
 """資料檔讀取、欄位摘要與 transforms 重放。原始檔只讀不寫。"""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -74,6 +75,95 @@ def _new(df: pd.DataFrame, name) -> str:
     return name
 
 
+def label_of(v) -> str:
+    """類別值的顯示文字（3.0 → 3）。"""
+    if isinstance(v, (float, np.floating)):
+        return str(int(v)) if float(v).is_integer() else f"{v:g}"
+    return str(v)
+
+
+_RANGE = re.compile(r"^(-?\d+(?:\.\d+)?)\s*[-~～–－]\s*(-?\d+(?:\.\d+)?)$")
+
+
+def _recode(s: pd.Series, rules: str) -> pd.Series:
+    """rules 例：「1-3=低; 4-5=高」「七年級,八年級=低年段」「其他=缺失」。"""
+    exact, ranges, other = {}, [], None
+    for rule in filter(None, (r.strip() for r in re.split(r"[;；\n]", str(rules or "")))):
+        parts = re.split(r"[=＝]", rule)
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            raise AnalysisError(f"看不懂規則「{rule}」，請寫成「原本的值=新的值」，多條用分號隔開。")
+        new = parts[1].strip()
+        for item in filter(None, (x.strip() for x in re.split(r"[,，、]", parts[0]))):
+            m = _RANGE.match(item)
+            if item == "其他":
+                other = new
+            elif m:
+                ranges.append((float(m[1]), float(m[2]), new))
+            else:
+                exact[item] = new
+    if not (exact or ranges or other):
+        raise AnalysisError("請輸入重新編碼的規則。")
+    numeric = pd.api.types.is_numeric_dtype(s)
+
+    def one(v):
+        if pd.isna(v):
+            return None
+        key = label_of(v)
+        if key in exact:
+            return exact[key]
+        if numeric:
+            for k, new in exact.items():
+                if re.fullmatch(r"-?\d+(\.\d+)?", k) and float(k) == float(v):
+                    return new
+            for lo, hi, new in ranges:
+                if lo <= float(v) <= hi:
+                    return new
+        return other
+
+    out = s.map(one).astype(object)
+    missed = [label_of(v) for v in s[s.notna() & out.isna()].unique()]
+    if missed and other is None:
+        raise AnalysisError(f"這些值沒有對應到任何規則：{'、'.join(missed[:10])}。請補上規則，或加一條「其他=缺失」。")
+    out = out.where(out.notna() & (out != "缺失"), np.nan)
+    num = pd.to_numeric(out, errors="coerce")
+    return num if num.notna().sum() == out.notna().sum() else out
+
+
+def _exclude(df: pd.DataFrame, t: dict) -> pd.DataFrame:
+    """依條件排除列。刻意保留原索引，各處的「第 N 筆」才會一直指向原始資料的同一列。"""
+    col, op = t.get("column"), t.get("op")
+    values = [x.strip() for x in re.split(r"[,，、;；]", str(t.get("value") or "")) if x.strip()]
+    if col == "__row__":
+        if op != "eq":
+            raise AnalysisError("依列號排除時，條件只能選「等於」。")
+        s = pd.Series(df.index + 1, index=df.index)
+    else:
+        s = df[_need(df, col, numeric=False)]
+    if op == "missing":
+        hit = s.isna()
+    elif op in ("eq", "ne", "lt", "le", "gt", "ge"):
+        if not values:
+            raise AnalysisError("請輸入要比對的值。")
+        numeric = pd.api.types.is_numeric_dtype(s)
+        if op not in ("eq", "ne") and (not numeric or len(values) != 1):
+            raise AnalysisError("大小比較只能用在數值欄，且只能填一個數字。")
+        try:
+            wanted = [float(v) for v in values] if numeric else values
+        except ValueError:
+            raise AnalysisError("這是數值欄，比對的值請填數字。") from None
+        if op in ("eq", "ne"):
+            same = (s if numeric else s.map(label_of)).isin(wanted)
+            hit = same if op == "eq" else ~same
+        else:
+            hit = getattr(s, op)(wanted[0])
+        hit &= s.notna()  # 缺失值只由 missing 條件處理
+    else:
+        raise AnalysisError("請選擇排除條件。")
+    if hit.all():
+        raise AnalysisError("這個條件會把所有資料都排除，請檢查條件。")
+    return df[~hit]
+
+
 def apply_transform(df: pd.DataFrame, t: dict) -> pd.DataFrame:
     df = df.copy()
     kind = t.get("type")
@@ -112,6 +202,17 @@ def apply_transform(df: pd.DataFrame, t: dict) -> pd.DataFrame:
         elif kind == "center":
             c = _need(df, t.get("column"))
             df[_new(df, t.get("name"))] = df[c] - df[c].mean()
+        elif kind == "recode":
+            c = _need(df, t.get("column"), numeric=False)
+            df[_new(df, t.get("name"))] = _recode(df[c], t.get("rules"))
+        elif kind == "standardize":
+            c = _need(df, t.get("column"))
+            sd = df[c].std()
+            if not sd > 0:
+                raise AnalysisError(f"欄位「{c}」沒有變異，無法標準化。")
+            df[_new(df, t.get("name"))] = (df[c] - df[c].mean()) / sd
+        elif kind == "exclude":
+            df = _exclude(df, t)
         else:
             raise AnalysisError(f"不支援的轉換類型「{kind}」。")
     except (KeyError, TypeError, ValueError) as e:

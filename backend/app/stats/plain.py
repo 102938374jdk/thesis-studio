@@ -212,7 +212,146 @@ def _assume(p, s, r):
             [f"{c['name']}：{c['suggestion'] or c['detail']}" for c in bad[:5]], "")
 
 
-FN = {"paired_t": _paired, "wilcoxon": _paired, "independent_t": _two, "mannwhitney": _two, "anova": _many, "kruskal": _many,
+def _item(p, s, r):
+    bad = [(k, v) for k, v in s["items"].items() if v["flags"]]
+    return (f"有 {len(bad)} 題建議再看一下。" if bad else "每一題都通過常用的篩選標準。",
+            [f"「{k}」：{'、'.join(v['flags'])}。" for k, v in bad[:8]]
+            + ["決斷值看的是「高分的人和低分的人，這題答得有沒有差」，越大越能分辨。"],
+            "要不要刪由你決定：先看題意，和指導教授討論；刪掉後記得重跑一次。" if bad else "")
+
+
+def _one(p, s, r):
+    mu, pts, high = s["test_value"], [], []
+    for k, v in list(s["items"].items())[:6]:
+        word = f"明顯{'高' if v['mean_diff'] > 0 else '低'}於 {mu:g}" if v["p"] < .05 else f"看不出和 {mu:g} 有明顯不同"
+        pts.append(f"「{k}」平均 {f2(v['mean'])}，{word}（差距{_size(v['d'], D)}）。")
+    if any(v["p"] >= .05 for v in s["items"].values()):
+        pts.append(NOT_SIG)
+    n_sig = sum(v["p"] < .05 for v in s["items"].values())
+    return f"{len(s['items'])} 個分數中，有 {n_sig} 個和 {mu:g} 有明顯差距。", pts, ""
+
+
+def _rm(p, s, r):
+    ok = s["p"] < .05
+    pts = ["平均：" + "，".join(f"「{k}」{f2(v)}" for k, v in list(s["means"].items())[:8]) + "。", _p(s["p"])]
+    if ok:
+        pairs = _pairs_text(s["posthoc"], "mean_diff")
+        pts.append(f"兩兩比較：{pairs}。" if pairs else "兩兩比較時，沒有哪兩次的差別大到可以確定。")
+    pts.append(f"差距的大小：{_size(s['partial_eta2'], ETA)}（淨 η² = {nz(s['partial_eta2'])}）。")
+    return ("有變。這幾次測量不完全一樣。" if ok else "看不出這幾次測量有明顯變化。", pts + ([] if ok else [NOT_SIG]),
+            "只有一組人時，變化也可能來自時間或練習。")
+
+
+def _friedman(p, s, r):
+    ok = s["p"] < .05
+    pairs = _pairs_text(s["posthoc"], "direction")
+    return ("有變。這幾次測量不完全一樣。" if ok else "看不出這幾次測量有明顯變化。",
+            [_p(s["p"])] + ([f"兩兩比較：{pairs}。" if pairs else "兩兩比較時，沒有哪兩次的差別大到可以確定。"] if ok else [NOT_SIG]), "")
+
+
+def _simple(s):
+    sig = [x for x in s["simple_effects"] if x["p_adj"] < .05]
+    return [f"在「{x['at']}」時，「{x['effect']}」之間有明顯差別。" for x in sig[:6]] or ["分開看每一種情況時，沒有哪一處的差別大到可以確定。"]
+
+
+def _twoway(p, s, r):
+    a, b, ok = p["factor_a"], p["factor_b"], s["interaction"]["p"] < .05
+    if ok:
+        return (f"會互相影響：「{a}」造成的差別，要看「{b}」是哪一種。", [_p(s["interaction"]["p"]), *_simple(s)],
+                "看下方折線圖：線越不平行，代表越互相影響。結論要分情況講，不要只講整體平均。")
+    mains = [f"整體來看，不同「{n}」之間{'有' if s[k]['p'] < .05 else '看不出有'}明顯差別。" for k, n in (("a", a), ("b", b))]
+    return (f"看不出「{a}」和「{b}」會互相影響。", [_p(s["interaction"]["p"]), *mains, NOT_SIG], "")
+
+
+def _mixed_anova(p, s, r):
+    g, ok = p["group"], s["interaction"]["p"] < .05
+    if ok:
+        return (f"不一樣。不同「{g}」的變化情形有明顯差別。",
+                [_p(s["interaction"]["p"]), f"差距的大小：{_size(s['interaction']['partial_eta2'], ETA)}。", *_simple(s)],
+                "看下方折線圖誰進步得多。如果是以原班級分組、不是隨機分配，結論要保守一點。")
+    return (f"看不出不同「{g}」的變化情形有明顯差別。",
+            [_p(s["interaction"]["p"]), f"不分組來看，各次之間{'有' if s['time']['p'] < .05 else '看不出有'}明顯變化。",
+             f"不分時間來看，各組之間{'有' if s['group']['p'] < .05 else '看不出有'}明顯差別。", NOT_SIG], "")
+
+
+def _groupdiff(p, s, r):
+    sig = [x for x in s["rows"] if x["p"] < .05]
+    pts = [f"不同「{x['factor']}」的{x['dv']}有差" + (f"（{'、'.join(x['posthoc'][:4])}）" if x["posthoc"] else "") + "。" for x in sig[:8]]
+    if len(sig) < len(s["rows"]):
+        pts.append(NOT_SIG)
+    if len(s["rows"]) > 1:
+        pts.append(f"一次比很多項，容易有碰巧的結果；用較嚴格的標準（Holm 校正）後，剩下 {sum(x['p_holm'] < .05 for x in s['rows'])} 項。")
+    return f"比了 {len(s['rows'])} 項，其中 {len(sig)} 項有明顯差別。", pts, ""
+
+
+def _manova(p, s, r):
+    ok = s["p"] < .05
+    bad = [x["dv"] for x in s["univariate"] if x["p"] < s["alpha_adjusted"]]
+    return (f"有差。把這些分數合起來看，不同「{p['group']}」不完全一樣。" if ok else f"合起來看，看不出不同「{p['group']}」有明顯差別。",
+            [_p(s["p"])] + ([f"個別來看，有明顯差別的是：{'、'.join(bad)}。" if bad else "個別來看，沒有哪一個分數的差別大到可以確定。"] if ok else [NOT_SIG]), "")
+
+
+def _logit(p, s, r):
+    co = [(k, v) for k, v in s["coefficients"].items() if k != "常數"]
+    sig = [(k, v) for k, v in co if v["p"] < .05]
+    pts = [f"「{k}」越高（或符合）時，是「{s['event']}」的勝算{'提高' if v['b'] > 0 else '降低'}（勝算比 {f2(v['or'])}）。"
+           for k, v in sig[:6]]
+    pts.append(f"用這個模型去猜，猜對 {f2(s['accuracy'] * 100, 0)}%；全部猜人數多的那一類，也能猜對 {f2(s['baseline'] * 100, 0)}%。")
+    pts.append("勝算比不是「機率變幾倍」，也不代表它造成了結果。")
+    return (f"和是不是「{s['event']}」有關的是：{'、'.join(f'「{k}」' for k, _ in sig[:6])}。" if sig
+            else f"看不出這些因素能預測是不是「{s['event']}」。"), pts, ""
+
+
+def _partial(p, s, r):
+    ctr = "、".join(p["controls"])
+    pts = [f"「{x['a']}」和「{x['b']}」：原本 {nz(x['zero_order'])}，扣掉後 {nz(x['r'])}，"
+           + (f"仍有明顯關聯（{'同方向' if x['r'] > 0 else '反方向'}）。" if x["p"] < .05 else "看不出有關聯。") for x in s["pairs"][:6]]
+    n_sig = sum(x["p"] < .05 for x in s["pairs"])
+    return f"扣掉「{ctr}」的影響後，{len(s['pairs'])} 對中有 {n_sig} 對有明顯關聯。", pts + [CAUSE], ""
+
+
+def _multi(p, s, r):
+    top = sorted(s["counts"].items(), key=lambda kv: -kv[1])[:5]
+    return (f"最多人勾的是「{top[0][0]}」。",
+            [f"「{k}」：{v} 人勾選（{f2(v / s['valid'] * 100, 0)}% 的填答者）。" for k, v in top]
+            + ["每個人可以勾好幾個，所以百分比加起來會超過 100%。"], "")
+
+
+def _gof(p, s, r):
+    ok = s["p"] < .05
+    return (f"「{p['column']}」的人數分布和預期{'不一樣' if ok else '看不出有明顯不同'}。",
+            [_p(s["p"])] + [f"「{k}」實際 {f2(v, 0)} 人，預期約 {f2(s['expected'][k], 1)} 人。" for k, v in list(s["observed"].items())[:8]]
+            + ([] if ok else [NOT_SIG]), "")
+
+
+def _rater(p, s, r):
+    v = s["main"]
+    good = "很一致" if v >= .8 else "大致一致" if v >= .6 else "普通" if v >= .4 else "不太一致"
+    name = "ICC" if s["scale"] == "interval" else "κ"
+    pts = [f"主要指標 {name} = {nz(v)}（越接近 1 越一致；一般希望 .60 以上）。"]
+    if "percent_agreement" in s:
+        pts.append(f"所有人給一樣評分的比例是 {f2(s['percent_agreement'] * 100, 0)}%；這個比例沒有扣掉碰巧猜中的部分。")
+    return f"評分者之間{good}。", pts, "" if v >= .6 else "建議先討論評分標準、舉例校準後，再重新評一次。"
+
+
+def _cmb(p, s, r):
+    low = s["first"] < .5
+    return ("沒有發現「單一因素解釋大部分」的情形。" if low else "要注意：很大一部分差異可能來自同一個來源。",
+            [f"第一個因素解釋了 {f2(s['first'] * 100, 0)}%（常用判準是低於 50%）。", "這個方法很粗略，通過不代表一定沒有問題。"], "")
+
+
+def _check_data(p, s, r):
+    bad = [(k, v) for k, v in s["rows"].items() if v]
+    return (f"有 {len(bad)} 類情況要看一下。" if bad else "沒有發現明顯的問題。",
+            [f"{k}：{len(v)} 筆（第 {'、'.join(map(str, v[:10]))}{' 等' if len(v) > 10 else ''} 筆）。" for k, v in bad],
+            "系統不會自動刪。確定是無效問卷的話，到「資料集」用「排除資料」處理，並在論文寫明排除幾份、為什麼。" if bad else "")
+
+
+FN = {"item_analysis": _item, "one_sample_t": _one, "rm_anova": _rm, "friedman": _friedman, "two_way_anova": _twoway,
+      "mixed_anova": _mixed_anova, "group_differences": _groupdiff, "manova": _manova, "logistic": _logit,
+      "partial_correlation": _partial, "multiple_response": _multi, "goodness_of_fit": _gof, "rater_agreement": _rater,
+      "common_method": _cmb, "data_check": _check_data,
+      "paired_t": _paired, "wilcoxon": _paired, "independent_t": _two, "mannwhitney": _two, "anova": _many, "kruskal": _many,
       "ancova": _ancova, "chi_square": _chi, "correlation": _corr, "regression": _reg, "hierarchical_regression": _reg,
       "mediation": _med, "moderation": _mod, "multilevel": _ml, "reliability": _alpha, "efa": _efa, "cfa": _cfa, "sem": _sem, "cluster": _cluster,
       "descriptives": _desc, "frequencies": _freq, "power": _power, "assumptions": _assume}
@@ -225,6 +364,6 @@ def explain(kind: str, params: dict, res: dict) -> dict | None:
     except (KeyError, IndexError, TypeError, ValueError):
         return None
     fails = [c["name"] for c in res.get("checks", []) if c["status"] == "fail"]
-    if fails and kind not in ("assumptions", "reliability", "efa", "cfa", "sem", "ancova"):
+    if fails and kind not in ("assumptions", "reliability", "efa", "cfa", "sem", "ancova", "item_analysis", "data_check"):
         points = [*points, f"「{'、'.join(fails)}」沒有通過檢查，下結論前先看下方「前提檢查」的建議。"]
     return {"answer": answer, "points": points, "next": nxt}
