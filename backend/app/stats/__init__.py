@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .base import REGISTRY, AnalysisError, clean, validate
-from . import descriptive, compare, models, cfa, power  # noqa: F401  （匯入即註冊）
+from . import descriptive, compare, models, cfa, sem, cluster, power  # noqa: F401  （匯入即註冊）
 
 __all__ = ["REGISTRY", "AnalysisError", "run"]
 

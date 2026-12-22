@@ -45,7 +45,7 @@ def run(df, kind, **params):
 
 def test_registry_has_all_kinds():
     expected = ("descriptives frequencies reliability efa correlation regression hierarchical_regression paired_t wilcoxon "
-                "independent_t mannwhitney anova ancova kruskal chi_square assumptions power cfa mediation moderation multilevel")
+                "independent_t mannwhitney anova ancova kruskal chi_square assumptions power cfa mediation moderation multilevel sem cluster")
     assert set(engine.REGISTRY) == set(expected.split())
 
 
@@ -309,3 +309,79 @@ def test_plain_direction_matches_data():
                           ("paired_t", {"pre": "pre", "post": "post"}, "比「pre」低"), ("wilcoxon", {"pre": "pre", "post": "post"}, "比「pre」低")):
         assert want in plain.explain(kind, p, run(d, kind, **p))["answer"], kind
     assert plain.explain("anova", {"dv": "y"}, {"stats": {}, "figures": []}) is None  # 舊結果欄位不齊時不顯示
+
+
+def _latent(n=1500, a=.6, b=.5, c=.2, seed=5):
+    """已知標準化路徑：A→B = a，B→C = b，A→C = c；每個變項 3 個指標，負荷量 .8。"""
+    rng = np.random.default_rng(seed)
+    A = rng.normal(size=n)
+    B = a * A + rng.normal(size=n) * np.sqrt(1 - a * a)
+    C = b * B + c * A + rng.normal(size=n) * np.sqrt(1 - b * b - c * c - 2 * a * b * c)
+    return pd.DataFrame({f"{k}{i}": .8 * v + .6 * rng.normal(size=n) for k, v in (("甲", A), ("乙", B), ("丙", C)) for i in range(3)})
+
+
+LAT = {k: [f"{k}{i}" for i in range(3)] for k in "甲乙丙"}
+
+
+def test_sem_recovers_known_model_and_equals_cfa():
+    d = _latent()
+    s = run(d, "sem", latents=LAT)["stats"]
+    beta = {(q["from"], q["to"]): q["beta"] for q in s["paths"]}
+    assert beta["甲", "乙"] == pytest.approx(.6, abs=.06) and beta["乙", "丙"] == pytest.approx(.5, abs=.08) and beta["甲", "丙"] == pytest.approx(.2, abs=.08)
+    # 所有路徑都畫的模型與 CFA 等價：適配相同，係數可由構面相關解出
+    c = run(d, "cfa", factors=LAT)["stats"]
+    assert s["df"] == c["df"] == 24 and s["chi2"] == pytest.approx(c["chi2"], rel=1e-3) and s["cfi"] == pytest.approx(c["cfi"], abs=1e-4)
+    r = {frozenset((q["a"], q["b"])): q["r"] for q in c["factor_correlations"]}
+    ab, bc, ac = (r[frozenset(x)] for x in ("甲乙", "乙丙", "甲丙"))
+    want = np.linalg.solve([[1, ab], [ab, 1]], [ac, bc])
+    assert [beta["甲", "丙"], beta["乙", "丙"]] == pytest.approx(list(want), abs=2e-3)
+    e = next(q for q in s["effects"] if q["indirect"] is not None)
+    assert e["indirect"] == pytest.approx(beta["甲", "乙"] * beta["乙", "丙"]) and e["total"] == pytest.approx(e["direct"] + e["indirect"])
+    assert e["total"] == pytest.approx(ac, abs=2e-3) and e["significant"] and e["ci_low"] < e["indirect_raw"] < e["ci_high"]
+    assert s["r2"]["丙"] == pytest.approx(want @ [ac, bc], abs=3e-3)
+    assert .95 < s["gfi"] <= 1 and s["agfi"] < s["gfi"] and .95 < s["nfi"] <= 1
+
+
+def test_sem_custom_paths_and_errors():
+    d = _latent()
+    s = run(d, "sem", latents=LAT, paths="甲→乙, 乙→丙")["stats"]
+    assert s["df"] == 25 and [q["direct"] for q in s["effects"] if q["from"] == "甲" and q["to"] == "丙"] == [None]
+    two = run(d, "sem", latents=LAT, paths="甲>丙；乙>丙")["stats"]  # 兩個原因可以相關
+    assert two["df"] == 24 and all(q["indirect"] is None for q in two["effects"])
+    for paths, msg in (("甲→乙→甲", "繞成一圈"), ("甲→丁", "看不懂路徑"), ("甲→乙", "沒有連到")):
+        with pytest.raises(engine.AnalysisError, match=msg):
+            engine.run(d, "sem", {"latents": LAT, "paths": paths})
+
+
+def test_sem_no_effect_and_bad_fit_are_reported():
+    d = _latent(n=400, b=0, c=.5)
+    r = run(d, "sem", latents=LAT)
+    assert not next(q for q in r["stats"]["effects"] if q["indirect"] is not None)["significant"] and "未達顯著" in r["text"]
+    mixed = {"一": ["甲0", "乙1", "丙2"], "二": ["乙0", "丙1", "甲2"]}
+    bad = run(_latent(), "sem", latents=mixed)
+    assert any(c["status"] == "fail" for c in bad["checks"]) and "大致相符" not in plain.explain("sem", {}, bad)["answer"]
+
+
+@pytest.mark.parametrize("method", ["ward", "kmeans"])
+def test_cluster_recovers_groups(method):
+    rng = np.random.default_rng(0)
+    truth = np.repeat([0, 1, 2], 40)
+    d = pd.DataFrame(np.array([[0, 0], [8, 1], [4, 9]])[truth] + rng.normal(size=(120, 2)), columns=["x", "y"])
+    s = run(d, "cluster", columns=["x", "y"], method=method)["stats"]
+    assert s["k"] == 3 and s["silhouette"] > .6 and pd.crosstab(truth, s["membership"]).max(axis=1).tolist() == [40] * 3
+    assert run(d, "cluster", columns=["x", "y"], method=method, k=2)["stats"]["k"] == 2
+
+
+def test_cluster_by_unit_and_errors(df):
+    d = pd.DataFrame({"區": np.repeat(list("ABCDEFGH"), 10), "x": np.repeat([1, 1.1, 1.2, 1, 5, 5.1, 5.2, 5], 10) + np.tile(np.linspace(-.3, .3, 10), 8)})
+    d["y"] = d.x * 2 + np.tile([.1, -.1], 40)
+    r = run(d, "cluster", columns=["x", "y"], unit="區")
+    s = r["stats"]
+    assert s["n"] == 8 and s["k"] == 2 and [c["members"] for c in s["clusters"]] == [list("EFGH"), list("ABCD")]
+    fig = r["figures"][1]
+    assert fig["type"] == "dendrogram" and sorted(fig["leaves"]) == list("ABCDEFGH") and len(fig["links"]) == 7 and 0 < fig["cut"] < fig["max"]
+    big = run(pd.concat([df] * 1), "cluster", columns=["自我效能", "工作壓力"])
+    assert len(big["figures"][1]["leaves"]) <= 40
+    for p, msg in (({"columns": ["x"], "unit": "區", "k": 9}, "群數必須"), ({"columns": ["x"], "unit": "x"}, "不可同時")):
+        with pytest.raises(engine.AnalysisError, match=msg):
+            engine.run(d, "cluster", p)

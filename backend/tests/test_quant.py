@@ -12,7 +12,7 @@ def upload(client, P, data=None, name="survey.csv"):
 
 def test_analysis_kinds(client):
     kinds = client.get("/api/analysis-kinds").json()
-    assert len(kinds) == 21
+    assert len(kinds) == 23
     for k in kinds:
         assert {"kind", "label", "group", "description", "needs_dataset", "params"} <= set(k)
 

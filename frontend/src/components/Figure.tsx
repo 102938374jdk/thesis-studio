@@ -1,4 +1,4 @@
-/* 分析結果圖表：依契約 figures 的 6 種 type 繪製。標題一律放在圖外，避免與圖形重疊。 */
+/* 分析結果圖表：依契約 figures 的 7 種 type 繪製。標題一律放在圖外，避免與圖形重疊。 */
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts"
 
 /** Okabe–Ito 色盲友善六色 */
@@ -20,7 +20,8 @@ export function Figure({ figure: f }: { figure: Record<string, any> }) {
 
 function Body({ f }: { f: Record<string, any> }) {
   if (f.type === "heatmap") return <Heatmap labels={f.labels} matrix={f.matrix} />
-  if (f.type === "path") return <PathDiagram nodes={f.nodes} edges={f.edges} />
+  if (f.type === "path") return <PathDiagram nodes={f.nodes} edges={f.edges} between={f.betweenLabel} />
+  if (f.type === "dendrogram") return <Dendrogram f={f} />
   if (f.type === "scatter") return <ScatterFig f={f} />
   const data: any[] = f.data ?? []
   const hist = f.type === "histogram"
@@ -102,8 +103,24 @@ function Heatmap({ labels, matrix }: { labels: string[]; matrix: (number | null)
 interface Node { id: string; label: string }
 interface Edge { from: string; to: string; label?: string }
 
+/** 橫向樹狀圖：左邊是名稱，越往右合併代表越不像；虛線是切開的位置 */
+function Dendrogram({ f }: { f: Record<string, any> }) {
+  const leaves = f.leaves as string[], row = 20, x0 = 130, W = 560, H = leaves.length * row + 10
+  const x = (v: number) => x0 + (v / f.max) * (W - x0 - 15), y = (v: number) => 5 + row / 2 + v * row
+  return (
+    <div className="max-h-[36rem] overflow-auto">
+      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[21rem]" role="img" aria-label={`樹狀圖，由上到下：${leaves.join("、")}`}>
+        {leaves.map((l, i) => <text key={i} x={x0 - 8} y={y(i) + 4} textAnchor="end" fontSize={12} fill="var(--color-ink)"><title>{l}</title>{short(l, 9)}</text>)}
+        {(f.links as [number, number][][]).map((p, i) => <polyline key={i} points={p.map(([a, b]) => `${x(a)},${y(b)}`).join(" ")} fill="none" stroke={COLORS[0]} strokeWidth={1.5} />)}
+        <line x1={x(f.cut)} x2={x(f.cut)} y1={0} y2={H} stroke="var(--color-mark)" strokeDasharray="4 3" />
+      </svg>
+      <p className="mt-1 text-[13px] text-muted">越早（越靠左）連在一起，代表越像。虛線切到幾條橫線，就是分成幾群。</p>
+    </div>
+  )
+}
+
 /** 中介模型畫三角形；CFA 畫構面（左）到題項（右），構面間相關另列文字 */
-function PathDiagram({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) {
+function PathDiagram({ nodes, edges, between: betweenLabel }: { nodes: Node[]; edges: Edge[]; between?: string }) {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const triangle = nodes.length === 3 && ["X", "M", "Y"].every((id) => byId.has(id))
   const targets = new Set(edges.map((e) => e.to))
@@ -161,7 +178,7 @@ function PathDiagram({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) {
           })}
         </svg>
       </div>
-      {between.length > 0 && <p className="mt-2 text-[13px] text-muted">構面相關：{between.map((e) => `${byId.get(e.from)?.label} 與 ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}</p>}
+      {between.length > 0 && <p className="mt-2 text-[13px] text-muted">{betweenLabel ?? "構面相關"}：{between.map((e) => `${byId.get(e.from)?.label} ${betweenLabel ? "→" : "與"} ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}</p>}
     </>
   )
 }

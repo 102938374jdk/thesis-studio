@@ -155,6 +155,34 @@ def _cfa(p, s, r):
             "" if good else "先看下表負荷量偏低的題目，和指導教授討論要不要刪。")
 
 
+def _sem(p, s, r):
+    good = s["df"] > 0 and all(finite(s[k]) for k in ("cfi", "rmsea", "srmr")) and s["cfi"] >= .9 and s["rmsea"] <= .08 and s["srmr"] <= .08
+    odd = any(c["name"] == "不合理估計值" for c in r["checks"])
+    inds = [e for e in s["effects"] if e["indirect"] is not None]
+    pts = [f"「{q['from']}」{'越高，' if q['p'] < .05 else '對'}「{q['to']}」{'通常越' + ('高' if q['beta'] > 0 else '低') if q['p'] < .05 else '看不出作用'}（β = {nz(q['beta'])}）。" for q in s["paths"][:8]]
+    pts += [f"「{e['from']}」{'可能會' if e['significant'] else '看不出會'}透過「{'、'.join(e['via'])}」影響「{e['to']}」。" for e in inds[:4]]
+    pts += [f"這張圖可以解釋「{n}」高低差異的 {f2(v * 100, 0)}%。" for n, v in s["r2"].items() if 0 <= v <= 1]
+    fit = f"CFI = {nz(s['cfi'], 3)}（希望 .90 以上）、RMSEA = {nz(s['rmsea'], 3)}（希望 .08 以下）、SRMR = {nz(s['srmr'], 3)}（希望 .08 以下）。"
+    if odd:
+        return "先不要用這個結果：算出了不合理的數字。", ["通常是人數太少、某一組分數彼此太像，或分組放錯了。"], "檢查每一組放的分數，再重跑一次。"
+    if not good:
+        return ("你畫的關係圖和資料不太相符，下面的關係先不要當成結論。", [fit, *pts], "先看「測量模式」哪些分數的數字低於 .50，再和指導教授討論怎麼調整。")
+    return "你畫的關係圖和資料大致相符。", [fit, *pts], "「影響」是依你的理論設定的方向；同一時間填的問卷不能證明因果。"
+
+
+def _cluster(p, s, r):
+    def look(x):
+        hi, lo = [c for c, z in x["z"].items() if z > .5], [c for c, z in x["z"].items() if z < -.5]
+        return "，".join(filter(None, [f"{'、'.join(hi)}偏高" if hi else "", f"{'、'.join(lo)}偏低" if lo else ""])) or "各項都接近平均"
+
+    who = lambda x: f"（{'、'.join(x['members'][:12])}{'等' if len(x['members']) > 12 else ''}）" if s["unit"] else ""
+    q = s["silhouette"]
+    return (f"大致可以分成 {s['k']} 種類型。" if q >= .25 else f"勉強分成 {s['k']} 種，但看不出明顯的類型。",
+            [f"第 {x['cluster']} 群，{x['n']} {'個' if s['unit'] else '人'}{who(x)}：{look(x)}。" for x in s["clusters"]]
+            + [f"分得{'很清楚' if q >= .5 else '還可以' if q >= .25 else '不清楚'}（輪廓係數 {nz(q)}，越接近 1 越清楚）。"],
+            "電腦一定會分出群來，不代表真的有這幾種類型。請看每一群的特徵，自己取名字，並說明是否符合理論。")
+
+
 def _desc(p, s, r):
     rows = [(k, v) for k, v in s.items() if isinstance(v, dict) and finite(v.get("mean"))]
     return ("這是大家分數的整體樣子，還沒有比較或檢定。",
@@ -186,7 +214,7 @@ def _assume(p, s, r):
 
 FN = {"paired_t": _paired, "wilcoxon": _paired, "independent_t": _two, "mannwhitney": _two, "anova": _many, "kruskal": _many,
       "ancova": _ancova, "chi_square": _chi, "correlation": _corr, "regression": _reg, "hierarchical_regression": _reg,
-      "mediation": _med, "moderation": _mod, "multilevel": _ml, "reliability": _alpha, "efa": _efa, "cfa": _cfa,
+      "mediation": _med, "moderation": _mod, "multilevel": _ml, "reliability": _alpha, "efa": _efa, "cfa": _cfa, "sem": _sem, "cluster": _cluster,
       "descriptives": _desc, "frequencies": _freq, "power": _power, "assumptions": _assume}
 
 
@@ -197,6 +225,6 @@ def explain(kind: str, params: dict, res: dict) -> dict | None:
     except (KeyError, IndexError, TypeError, ValueError):
         return None
     fails = [c["name"] for c in res.get("checks", []) if c["status"] == "fail"]
-    if fails and kind not in ("assumptions", "reliability", "efa", "cfa", "ancova"):
+    if fails and kind not in ("assumptions", "reliability", "efa", "cfa", "sem", "ancova"):
         points = [*points, f"「{'、'.join(fails)}」沒有通過檢查，下結論前先看下方「前提檢查」的建議。"]
     return {"answer": answer, "points": points, "next": nxt}

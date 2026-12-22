@@ -65,7 +65,7 @@ const js = (v: any) => { const r = v?.toJs ? v.toJs({ dict_converter: Object.fro
 
 async function http(method: string, path: string, type: string | null, body: ArrayBuffer | null) {
   if (STATS.test(path)) await stats
-  if (body && /\/analyses/.test(path) && new TextDecoder().decode(body).includes('"cfa"')) await cfa
+  if (body && /\/analyses/.test(path) && /"(cfa|sem)"/.test(new TextDecoder().decode(body))) await cfa
   return enqueue(async () => {
     const headers = py.toPy(type ? [["content-type", type]] : [])
     const data = py.toPy(new Uint8Array(body ?? new ArrayBuffer(0)))

@@ -44,7 +44,7 @@ UI 與訊息全為台灣繁體中文。
 | GET P/analyses?kind= · GET/DELETE P/analyses/{id} | `{id,dataset_id,kind,title,params,result,created_at,plain:{answer,points,next}|null}`；plain 為讀取時產生的白話解讀（stats/plain.py，固定句型） |
 | POST P/analyses | `{dataset_id,kind,title?,params}` → 執行並存檔；參數錯誤 400 且訊息說明怎麼修 |
 
-kinds：`descriptives` `frequencies` `reliability`(α、ω、題總相關、刪題後 α) `efa`(KMO、Bartlett、因素負荷) `correlation`(pearson/spearman/kendall) `regression`(多元，含 VIF、殘差檢定) `hierarchical_regression` `paired_t`(差異分數、dz、CI；自動附常態檢查) `wilcoxon` `independent_t`(Levene、自動 Welch) `mannwhitney` `anova`(含事後比較、Welch) `ancova`(斜率同質性、調整後平均數、Bonferroni) `kruskal` `chi_square` `assumptions`(常態、同質、VIF 體檢) `power`(G*Power 式：t 獨立/配對、ANOVA、相關、多元迴歸；a priori／post hoc／敏感度) `cfa`(semopy；CFI/TLI/RMSEA/SRMR、CR、AVE) `mediation`(bootstrap CI、固定 seed) `moderation`(中心化、簡單斜率) `multilevel`(隨機截距、ICC)。
+kinds：`descriptives` `frequencies` `reliability`(α、ω、題總相關、刪題後 α) `efa`(KMO、Bartlett、因素負荷) `correlation`(pearson/spearman/kendall) `regression`(多元，含 VIF、殘差檢定) `hierarchical_regression` `paired_t`(差異分數、dz、CI；自動附常態檢查) `wilcoxon` `independent_t`(Levene、自動 Welch) `mannwhitney` `anova`(含事後比較、Welch) `ancova`(斜率同質性、調整後平均數、Bonferroni) `kruskal` `chi_square` `assumptions`(常態、同質、VIF 體檢) `power`(G*Power 式：t 獨立/配對、ANOVA、相關、多元迴歸；a priori／post hoc／敏感度) `cfa`(semopy；CFI/TLI/RMSEA/SRMR、CR、AVE) `mediation`(bootstrap CI、固定 seed) `moderation`(中心化、簡單斜率) `multilevel`(隨機截距、ICC) `sem`(潛在變項路徑、直接／間接／總效果、蒙地卡羅 CI) `cluster`(Ward／K 平均、輪廓係數、樹狀圖)。
 
 ## 模組 3（質性）　`routers/qual.py`
 - POST P/deidentify/preview `{text, custom_terms?:[{term,replacement}]}` → `{masked, hits:[{start,end,text,type:"姓名|電話|手機|電子郵件|身分證|地址|學校機構|日期|自訂",replacement}], notice}`。**不存任何東西**。start/end 對應輸入原文。

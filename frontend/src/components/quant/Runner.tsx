@@ -15,7 +15,7 @@ interface Param {
 }
 interface Kind { kind: string; label: string; group: string; description: string; needs_dataset: boolean; params: Param[] }
 type Group = { name: string; cols: string[] }
-const groupWord = (p: Param) => (p.name === "blocks" ? "步驟" : "構面")
+const groupWord = (p: Param) => ({ blocks: "步驟", latents: "變項" }[p.name] ?? "構面")
 
 export const useKinds = () => useQuery({ queryKey: ["analysis-kinds"], queryFn: () => request<Kind[]>("GET", "/analysis-kinds"), staleTime: Infinity })
 
@@ -134,7 +134,7 @@ function ParamForm({ kind, ask, dataset, onDone }: { kind: Kind; ask?: Question[
   const params = kind.params.map((p) => ({ ...p, ...(ask?.[p.name] && { label: ask[p.name].label, help: ask[p.name].help }) }))
   const extra = ask ? params.filter((p) => !p.required && !ask[p.name]) : []
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries(kind.params.map((p) => [p.name,
-    p.type === "columns" ? [] : p.type === "columns_group" ? [{ name: `${groupWord(p)} 1`, cols: [] }] : p.type === "boolean" ? !!p.default : String(p.default ?? "")])))
+    p.type === "columns" ? [] : p.type === "columns_group" ? Array.from({ length: p.name === "latents" ? 3 : 1 }, (_, i) => ({ name: `${groupWord(p)} ${i + 1}`, cols: [] })) : p.type === "boolean" ? !!p.default : String(p.default ?? "")])))
   const [title, setTitle] = useState("")
   const [error, setError] = useState("")
   const run = useSend<Record<string, unknown>, Analysis>((body) => ({ method: "POST", path: "/analyses", body }), { success: "分析完成", onSuccess: onDone })
