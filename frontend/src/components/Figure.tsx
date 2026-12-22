@@ -109,7 +109,7 @@ function Dendrogram({ f }: { f: Record<string, any> }) {
   const x = (v: number) => x0 + (v / f.max) * (W - x0 - 15), y = (v: number) => 5 + row / 2 + v * row
   return (
     <div className="max-h-[36rem] overflow-auto">
-      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[21rem]" role="img" aria-label={`樹狀圖，由上到下：${leaves.join("、")}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[17rem]" role="img" aria-label={`樹狀圖，由上到下：${leaves.join("、")}`}>
         {leaves.map((l, i) => <text key={i} x={x0 - 8} y={y(i) + 4} textAnchor="end" fontSize={12} fill="var(--color-ink)"><title>{l}</title>{short(l, 9)}</text>)}
         {(f.links as [number, number][][]).map((p, i) => <polyline key={i} points={p.map(([a, b]) => `${x(a)},${y(b)}`).join(" ")} fill="none" stroke={COLORS[0]} strokeWidth={1.5} />)}
         <line x1={x(f.cut)} x2={x(f.cut)} y1={0} y2={H} stroke="var(--color-mark)" strokeDasharray="4 3" />
@@ -148,7 +148,7 @@ function PathDiagram({ nodes, edges, between: betweenLabel }: { nodes: Node[]; e
   return (
     <>
       <div className="overflow-x-auto">
-        <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[21rem]" role="img" aria-label={drawn.map((e) => `${byId.get(e.from)?.label} 到 ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[17rem]" role="img" aria-label={drawn.map((e) => `${byId.get(e.from)?.label} 到 ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}>
           <defs><marker id="path-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--color-muted)" /></marker></defs>
           {drawn.map((e, i) => {
             const a = pos.get(e.from), b = pos.get(e.to)
