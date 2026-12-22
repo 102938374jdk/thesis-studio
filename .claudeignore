@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+.venv
+__pycache__
+.pytest_cache
+*.lock
+package-lock.json
+*.log
+workspaces/*/lancedb

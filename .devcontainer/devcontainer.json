@@ -1,0 +1,9 @@
+{
+  "name": "thesis-studio",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "24" } },
+  "postCreateCommand": "bash scripts/setup.sh",
+  "postStartCommand": "nohup bash scripts/start.sh > /tmp/thesis-studio.log 2>&1 &",
+  "forwardPorts": [8321],
+  "portsAttributes": { "8321": { "label": "論文工作台", "onAutoForward": "openBrowser" } }
+}

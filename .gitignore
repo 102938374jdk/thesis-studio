@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+*.log
+workspaces/*
+!workspaces/.gitkeep
+config/settings.json
+.env

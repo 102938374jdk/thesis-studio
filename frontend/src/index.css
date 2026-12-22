@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* 色彩概念：校樣桌。墨藍＝骨架與操作，朱紅只留給「需要處理的標記」。 */
+@theme {
+  --color-canvas: #eef1f4;
+  --color-surface: #ffffff;
+  --color-sunken: #f6f8fa;
+  --color-line: #d5dce3;
+  --color-ink: #17222e;
+  --color-muted: #56636f;
+  --color-brand: #16324f;
+  --color-brand-soft: #e2eaf2;
+  --color-mark: #b93a21;
+  --color-mark-soft: #fbeae6;
+  --color-ok: #1f6f50;
+  --color-ok-soft: #e2f2ea;
+  --color-warn: #8a5a00;
+  --color-warn-soft: #fbf0d9;
+  --font-sans: "Noto Sans TC", "Microsoft JhengHei UI", "PingFang TC", system-ui, sans-serif;
+  --font-manuscript: "Times New Roman", "BiauKai", "DFKai-SB", "標楷體", serif;
+}
+
+@layer base {
+  body { @apply bg-canvas text-ink font-sans text-sm leading-relaxed antialiased; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+}
+
+/* 稿紙：與匯出的 docx 同字型，所見接近所得 */
+.manuscript .ProseMirror { @apply font-manuscript text-[17px] leading-[1.9] min-h-40 outline-none; }
+.manuscript .ProseMirror > * { @apply relative rounded-sm px-3 py-1 my-1; }
+.manuscript .ProseMirror > p { text-indent: 2em; }
+.manuscript .ProseMirror > h3 { @apply text-lg font-bold; }
+.manuscript .ProseMirror > blockquote { @apply mx-8 border-l-2 border-line text-muted; }
+.manuscript .ProseMirror > ul { @apply list-disc pl-10; }
+.manuscript .ProseMirror > .is-active { @apply bg-brand-soft/50; }
+.manuscript .ProseMirror > .is-locked { @apply bg-sunken; box-shadow: inset 3px 0 0 var(--color-muted); }
+.manuscript .ProseMirror > .is-ai { box-shadow: inset 3px 0 0 #7aa0c4; }
+.cite { @apply mx-0.5 rounded bg-brand-soft px-1 font-sans text-[13px] whitespace-nowrap text-brand; text-indent: 0; }
+.cite.bad { @apply bg-mark-soft text-mark; }

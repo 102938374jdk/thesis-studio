@@ -1,0 +1,167 @@
+/* 分析結果圖表：依契約 figures 的 6 種 type 繪製。標題一律放在圖外，避免與圖形重疊。 */
+import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts"
+
+/** Okabe–Ito 色盲友善六色 */
+const COLORS = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
+const DASH = ["", "6 3", "2 3", "8 3 2 3", "4 4", "1 3"]
+
+const num = (v: unknown) => (typeof v === "number" ? Number(v.toFixed(3)).toString() : String(v ?? ""))
+const short = (v: unknown, n = 10) => { const s = num(v); return s.length > n ? s.slice(0, n) + "…" : s }
+const axis = { fontSize: 12, fill: "var(--color-muted)" }
+
+export function Figure({ figure: f }: { figure: Record<string, any> }) {
+  return (
+    <figure className="min-w-0 rounded-md border border-line p-3">
+      {f.title && <figcaption className="mb-2 text-[13px] font-medium">{f.title}</figcaption>}
+      <Body f={f} />
+    </figure>
+  )
+}
+
+function Body({ f }: { f: Record<string, any> }) {
+  if (f.type === "heatmap") return <Heatmap labels={f.labels} matrix={f.matrix} />
+  if (f.type === "path") return <PathDiagram nodes={f.nodes} edges={f.edges} />
+  if (f.type === "scatter") return <ScatterFig f={f} />
+  const data: any[] = f.data ?? []
+  const hist = f.type === "histogram"
+  const x: string = hist ? "bin" : f.x
+  const series: string[] = hist ? ["count"] : f.series
+  const grid = <CartesianGrid stroke="var(--color-line)" vertical={false} />
+  const common = [
+    <XAxis key="x" dataKey={(d) => d[x]} tick={axis} tickFormatter={(v) => short(v)} minTickGap={8} />,
+    <YAxis key="y" tick={axis} width={44} tickFormatter={num} />,
+    <Tooltip key="t" formatter={(v) => num(v)} />,
+    series.length > 1 ? <Legend key="l" wrapperStyle={{ fontSize: 12 }} /> : null,
+  ]
+  return (
+    <ResponsiveContainer width="100%" height={260}>
+      {f.type === "line" ? (
+        <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+          {grid}{common}
+          {series.map((s, i) => <Line key={s} dataKey={(d) => d[s]} name={s} stroke={COLORS[i % 6]} strokeDasharray={DASH[i % 6]} strokeWidth={2} dot={data.length <= 12} isAnimationActive={false} />)}
+        </LineChart>
+      ) : (
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 4 }} barCategoryGap={hist ? 1 : "20%"}>
+          {grid}{common}
+          {series.map((s, i) => <Bar key={s} dataKey={(d) => d[s]} name={s} fill={COLORS[i % 6]} isAnimationActive={false} />)}
+        </BarChart>
+      )}
+    </ResponsiveContainer>
+  )
+}
+
+function ScatterFig({ f }: { f: Record<string, any> }) {
+  const line: any[] = f.line ?? []
+  return (
+    <>
+      {f.yLabel && <p className="text-xs text-muted">縱軸：{f.yLabel}</p>}
+      <ResponsiveContainer width="100%" height={260}>
+        <ComposedChart margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+          <CartesianGrid stroke="var(--color-line)" />
+          <XAxis type="number" dataKey="x" name={f.xLabel || "x"} domain={["auto", "auto"]} tick={axis} tickFormatter={num} />
+          <YAxis type="number" dataKey="y" name={f.yLabel || "y"} domain={["auto", "auto"]} tick={axis} width={44} tickFormatter={num} />
+          <Tooltip formatter={(v) => num(v)} />
+          <Scatter data={f.data} fill={COLORS[0]} fillOpacity={0.6} isAnimationActive={false} />
+          {line.length > 0 && <Line data={line} dataKey="y" stroke={COLORS[1]} strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} />}
+        </ComposedChart>
+      </ResponsiveContainer>
+      {f.xLabel && <p className="text-center text-xs text-muted">橫軸：{f.xLabel}</p>}
+    </>
+  )
+}
+
+function Heatmap({ labels, matrix }: { labels: string[]; matrix: (number | null)[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="border-separate border-spacing-0.5 text-xs">
+        <thead>
+          <tr><td />{labels.map((l) => <th key={l} title={l} className="px-1 py-1 font-medium whitespace-nowrap">{short(l, 8)}</th>)}</tr>
+        </thead>
+        <tbody>
+          {labels.map((l, i) => (
+            <tr key={l}>
+              <th title={l} className="pr-2 text-right font-medium whitespace-nowrap">{short(l, 12)}</th>
+              {labels.map((c, j) => {
+                const v = matrix[i]?.[j]
+                return (
+                  <td key={c} title={`${l} × ${c}：${v == null ? "無法計算" : v.toFixed(3)}`} className="h-9 min-w-12 rounded-sm text-center tabular-nums"
+                    style={v == null ? undefined : { background: `color-mix(in srgb, ${COLORS[v >= 0 ? 0 : 1]} ${Math.round(Math.min(Math.abs(v), 1) * 45)}%, transparent)` }}>
+                    {v == null ? "—" : v.toFixed(2).replace(/^(-?)0\./, "$1.")}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs text-muted">藍色為正相關，橘色為負相關，顏色越深關聯越強。</p>
+    </div>
+  )
+}
+
+interface Node { id: string; label: string }
+interface Edge { from: string; to: string; label?: string }
+
+/** 中介模型畫三角形；CFA 畫構面（左）到題項（右），構面間相關另列文字 */
+function PathDiagram({ nodes, edges }: { nodes: Node[]; edges: Edge[] }) {
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const triangle = nodes.length === 3 && ["X", "M", "Y"].every((id) => byId.has(id))
+  const targets = new Set(edges.map((e) => e.to))
+  const sources = new Set(edges.map((e) => e.from))
+  const factors = nodes.filter((n) => sources.has(n.id) && edges.some((e) => e.from === n.id && !sources.has(e.to)))
+  const factorIds = new Set(factors.map((n) => n.id))
+  const items = nodes.filter((n) => targets.has(n.id) && !factorIds.has(n.id))
+  const loadings = edges.filter((e) => factorIds.has(e.from) && !factorIds.has(e.to))
+  const between = triangle ? [] : edges.filter((e) => factorIds.has(e.from) && factorIds.has(e.to))
+
+  const W = 560
+  const pos = new Map<string, { x: number; y: number }>()
+  let H = 220
+  if (triangle) {
+    pos.set("X", { x: 90, y: 175 }); pos.set("M", { x: 280, y: 40 }); pos.set("Y", { x: 470, y: 175 })
+  } else {
+    H = Math.max(items.length * 40, factors.length * 56) + 10
+    items.forEach((n, i) => pos.set(n.id, { x: 470, y: 25 + i * 40 }))
+    factors.forEach((n, i) => {
+      const ys = loadings.filter((e) => e.from === n.id).map((e) => pos.get(e.to)!.y)
+      pos.set(n.id, { x: 90, y: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 25 + i * 56 })
+    })
+  }
+  const drawn = triangle ? edges : loadings
+  return (
+    <>
+      <div className="overflow-x-auto">
+        <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto w-full max-w-2xl min-w-[21rem]" role="img" aria-label={drawn.map((e) => `${byId.get(e.from)?.label} 到 ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}>
+          <defs><marker id="path-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--color-muted)" /></marker></defs>
+          {drawn.map((e, i) => {
+            const a = pos.get(e.from), b = pos.get(e.to)
+            if (!a || !b) return null
+            // 端點裁到節點框外
+            const dx = b.x - a.x, dy = b.y - a.y
+            const t = Math.min(76 / Math.abs(dx || 1e-6), 17 / Math.abs(dy || 1e-6))
+            const x1 = a.x + dx * t, y1 = a.y + dy * t, x2 = b.x - dx * t, y2 = b.y - dy * t
+            const at = triangle ? 0.5 : 0.72
+            const lx = x1 + (x2 - x1) * at, ly = y1 + (y2 - y1) * at
+            return (
+              <g key={i}>
+                <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--color-muted)" markerEnd="url(#path-arrow)" />
+                {e.label && <><rect x={lx - 24} y={ly - 9} width={48} height={18} rx={3} fill="var(--color-surface)" /><text x={lx} y={ly + 4} textAnchor="middle" fontSize={12} fill="var(--color-ink)">{e.label}</text></>}
+              </g>
+            )
+          })}
+          {nodes.map((n) => {
+            const p = pos.get(n.id)
+            return p && (
+              <g key={n.id}>
+                <title>{n.label}</title>
+                <rect x={p.x - 75} y={p.y - 16} width={150} height={32} rx={factorIds.has(n.id) || triangle ? 16 : 4} fill="var(--color-brand-soft)" stroke="var(--color-brand)" />
+                <text x={p.x} y={p.y + 4} textAnchor="middle" fontSize={12} fill="var(--color-ink)">{short(n.label, 11)}</text>
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+      {between.length > 0 && <p className="mt-2 text-[13px] text-muted">構面相關：{between.map((e) => `${byId.get(e.from)?.label} 與 ${byId.get(e.to)?.label} ${e.label ?? ""}`).join("；")}</p>}
+    </>
+  )
+}
