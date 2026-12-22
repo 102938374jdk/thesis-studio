@@ -15,6 +15,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new Error("連不上本機後端，請確認 start.bat 的視窗還開著")
   }
   if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event("auth-lost"))
     const data = await res.json().catch(() => null)
     const d = data?.detail
     throw new Error(typeof d === "string" ? d : Array.isArray(d) ? d.map((x) => `${x.loc?.slice(1).join(".")}：${x.msg}`).join("；") : `伺服器錯誤（${res.status}）`)

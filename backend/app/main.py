@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import importlib
-import os
 import pkgutil
 from pathlib import Path
 
@@ -10,24 +9,29 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config, routers
+from .core import auth
 from .core.llm import LLMError
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="thesis-studio", version="0.1.0")
     # 只接受本機 Host，擋 DNS rebinding；不開 CORS（開發時由 Vite proxy 轉發）。
-    # 本系統沒有登入機制：THESIS_ALLOWED_HOSTS 只能填有外層驗證的網址（例如私人的 Codespaces 轉發埠）
-    extra = [h.strip() for h in os.environ.get("THESIS_ALLOWED_HOSTS", "").split(",") if h.strip() and "*" not in h]
-    hosts = ["localhost", "127.0.0.1", *extra]
+    # THESIS_ALLOWED_HOSTS 有值代表線上使用，此時強制登入（見 core/auth.py）
+    hosts = ["localhost", "127.0.0.1", *auth.extra_hosts()]
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*hosts, "testserver"])
 
     @app.middleware("http")
-    async def same_origin(request: Request, call_next):
+    async def guard(request: Request, call_next):
         origin = request.headers.get("origin")
         if origin and request.method not in ("GET", "HEAD", "OPTIONS"):
             host = origin.split("://")[-1].split(":")[0]
             if host not in hosts:
                 return JSONResponse({"detail": "拒絕跨來源請求"}, 403)
+        path = request.scope["path"]
+        private = path.startswith("/api/") and path != "/api/auth" and not path.startswith("/api/auth/")
+        if private or path.startswith(("/docs", "/redoc", "/openapi.json")):
+            if not auth.status(request.cookies.get(auth.COOKIE))["authenticated"]:
+                return JSONResponse({"detail": "請先登入"}, 401)
         return await call_next(request)
 
     @app.exception_handler(LLMError)

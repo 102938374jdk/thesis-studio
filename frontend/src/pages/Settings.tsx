@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
+import { AuthCard } from "@/components/Auth"
 import { Load, Page } from "@/components/shared"
 import { Badge, Button, Card, CardTitle, Field, Input, Notice, Select, Switch } from "@/components/ui"
 import { request, useSend } from "@/lib/api"
@@ -40,6 +41,7 @@ function Form({ data }: { data: S }) {
         <Switch checked={s.allow_sensitive_to_llm} onCheckedChange={(v) => up({ allow_sensitive_to_llm: v })} label={<>允許把逐字稿送到外部 AI<span className="block text-xs text-muted">開啟前請確認研究倫理審查與知情同意書允許。</span></>} />
         <div className="flex gap-2"><Button onClick={() => save.mutate()} loading={save.isPending}>儲存</Button><Button variant="outline" onClick={() => test.mutate()} loading={test.isPending}>測試已儲存的設定</Button></div>
       </Card>
+      <AuthCard />
       <Card><CardTitle actions={<Button variant="outline" size="sm" loading={reindex.isPending} onClick={() => reindex.mutate()}>重建目前專案索引</Button>}>本機元件</CardTitle>
         <dl className="grid grid-cols-[8rem_1fr] gap-y-1.5"><dt className="text-muted">向量檢索</dt><dd>{data.embedding === "hash" ? "字面相似（離線內建）" : data.embedding}</dd><dt className="text-muted">Pandoc</dt><dd>{data.pandoc ? "已安裝" : "未安裝；docx 與 Markdown 匯出不受影響"}</dd></dl></Card>
     </div>

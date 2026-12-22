@@ -24,7 +24,9 @@
 
 GitHub repo 頁面按 **Code → Codespaces → Create codespace on main**。第一次約需數分鐘安裝，完成後在「連接埠」分頁開啟 8321。
 
-- 連接埠請維持 **Private**：本系統沒有登入機制，靠 GitHub 帳號擋住其他人。改成 Public 等於任何人都能讀寫你的論文與資料。
+- 線上版一定要登入：第一次開啟會請你設定密碼，之後每台裝置登入一次（30 天有效）。連錯 5 次鎖一分鐘。
+- 連接埠仍請維持 **Private**，多一層 GitHub 帳號保護；尤其在設定密碼之前，先開啟的人就能設定密碼。
+- 本機版預設不用登入，可在「設定 → 登入密碼」啟用。忘記密碼就刪除 `config/auth.json` 重設，專案不受影響。
 - Codespace 閒置會停止，久未使用會被 GitHub 刪除，裡面的專案也會消失。離開前請在首頁「匯出 zip」。
 - `workspaces/` 不會進 GitHub。未去識別化的研究資料請留在本機版，不要上傳到雲端。
 - 免費時數有限，用完請按 Stop codespace。
@@ -87,7 +89,7 @@ docs/ARCHITECTURE.md   API 契約
 | OpenAI 相容端點 | 端點與模型名稱；雲端端點另需 `OPENAI_API_KEY` |
 | Ollama | 本機服務已啟動，填入模型名稱 |
 
-選用環境變數：`THESIS_EMBED_MODEL`（Ollama 嵌入模型名稱，設定後到「設定」重建索引）、`THESIS_STUDIO_HOME`（改變資料根目錄）、`THESIS_ALLOWED_HOSTS`（額外允許的網域，逗號分隔；只能用在有外層登入保護的環境）。金鑰只從環境變數讀取，不寫入檔案。
+選用環境變數：`THESIS_EMBED_MODEL`（Ollama 嵌入模型名稱，設定後到「設定」重建索引）、`THESIS_STUDIO_HOME`（改變資料根目錄）、`THESIS_ALLOWED_HOSTS`（額外允許的網域，逗號分隔；設定後強制登入；對外請務必走 HTTPS）。金鑰只從環境變數讀取，不寫入檔案。
 
 設定方式（PowerShell，重開視窗後生效）：`setx ANTHROPIC_API_KEY "你的金鑰"`
 

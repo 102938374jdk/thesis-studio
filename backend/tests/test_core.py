@@ -284,8 +284,11 @@ def test_extra_hosts_are_exact(monkeypatch, tmp_path):
 
     monkeypatch.setenv("THESIS_STUDIO_HOME", str(tmp_path))
     monkeypatch.setenv("THESIS_ALLOWED_HOSTS", "mine-8321.app.github.dev,*")
-    c = TestClient(create_app())
-    get = lambda h: c.get("/api/projects", headers={"Host": h}).status_code  # noqa: E731
+    c = TestClient(create_app(), base_url="https://localhost")
+    assert c.get("/api/projects").status_code == 401  # 線上一定要登入
+    c.put("/api/auth/password", json={"new_password": "test-password-1"})
+    cookie = {"Cookie": f"thesis_session={c.cookies['thesis_session']}"}
+    get = lambda h: c.get("/api/projects", headers={"Host": h, **cookie}).status_code  # noqa: E731
     assert get("mine-8321.app.github.dev") == 200 and get("other-8321.app.github.dev") == 400
-    post = lambda o: c.post("/api/projects", json={"name": ""}, headers={"Origin": o}).status_code  # noqa: E731
+    post = lambda o: c.post("/api/projects", json={"name": ""}, headers={"Origin": o, **cookie}).status_code  # noqa: E731
     assert post("https://mine-8321.app.github.dev") == 422 and post("https://other-8321.app.github.dev") == 403

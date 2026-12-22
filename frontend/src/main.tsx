@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom"
 import { Toaster, toast } from "sonner"
 import { MutationCache } from "@tanstack/react-query"
 import App from "./App"
+import { AuthGate } from "./components/Auth"
 import "./index.css"
 
 const client = new QueryClient({
@@ -13,7 +14,7 @@ const client = new QueryClient({
 
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={client}>
-    <BrowserRouter><App /></BrowserRouter>
+    <BrowserRouter><AuthGate><App /></AuthGate></BrowserRouter>
     <Toaster richColors position="bottom-right" />
   </QueryClientProvider>,
 )

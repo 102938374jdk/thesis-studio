@@ -6,5 +6,6 @@ __pycache__/
 *.log
 workspaces/*
 !workspaces/.gitkeep
-config/settings.json
+config/*.json
+config/*.tmp
 .env

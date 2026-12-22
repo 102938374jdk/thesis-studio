@@ -1,3 +1,4 @@
+import { LogoutButton } from "@/components/Auth"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, Copy, Download, FlaskConical, Pencil, Plus, Upload } from "lucide-react"
 import { useRef, useState } from "react"
@@ -34,6 +35,7 @@ export default function Home() {
           <Button variant="outline" onClick={() => file.current?.click()}><Upload />匯入 zip</Button>
           <Button variant="outline" onClick={demo} loading={run.isPending && !edit}><FlaskConical />建立範例專案</Button>
           <Button onClick={() => setEdit({ mode: "new" })}><Plus />新增專案</Button>
+          <LogoutButton />
           <input ref={file} type="file" accept=".zip" hidden onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = ""
             if (!f) return
