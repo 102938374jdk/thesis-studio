@@ -72,6 +72,7 @@ export async function webFetch(path: string, init: { method: string; headers?: R
 export async function download(path: string) {
   if (!WEB) { location.href = path; return }
   const { toast } = await import("sonner")
+  const wait = toast.loading("正在準備檔案…")
   try {
     const r = await webFetch(path, { method: "GET" })
     if (!r.ok) throw new Error((await r.json().catch(() => null))?.detail ?? "下載失敗")
@@ -82,5 +83,5 @@ export async function download(path: string) {
     a.download = name
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
-  } catch (e) { toast.error((e as Error).message) }
+  } catch (e) { toast.error((e as Error).message) } finally { toast.dismiss(wait) }
 }

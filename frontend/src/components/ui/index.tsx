@@ -152,5 +152,5 @@ export function Switch({ checked, onCheckedChange, label }: { checked: boolean; 
 
 /** 一般資料表（非 APA）。寬表自行水平捲動 */
 export const Table = ({ className, ...p }: ComponentProps<"table">) => (
-  <div className="overflow-x-auto"><table className={cn("w-full border-collapse text-[13px] [&_td]:border-t [&_td]:border-line [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:align-top [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted", className)} {...p} /></div>
+  <div className="relative overflow-x-auto"><table className={cn("w-full border-collapse text-[13px] [&_td]:border-t [&_td]:border-line [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:align-top [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted", className)} {...p} /></div>
 )

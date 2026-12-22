@@ -228,7 +228,7 @@ def build(con: sqlite3.Connection, kind: str) -> dict:
             rows.append({"name": "　" * (len(c["path"]) - 1) + esc(c["name"]), "desc": esc(c["description"] or "—"), "inc": esc(c["include"] or "—"),
                          "exc": esc(c["exclude"] or "—"), "ex": f"「{esc(q[:60])}{'…' if len(q) > 60 else ''}」" if q else "—"})
     elif kind == "themes":
-        cols = [("a", "主題"), ("b", "類別"), ("c", "編碼"), ("n", "次數"), ("p", "人數"), ("q", "代表引述")]
+        cols = [("a", "主題"), ("b", "類別"), ("c", "編碼"), ("n", "次數"), ("p", "來源數"), ("q", "代表引述")]
         last: list[str] = []
         for c in cs:
             if len(c["below"]) > 1 and not any(g["code_id"] == c["id"] for g in gs):
@@ -241,7 +241,7 @@ def build(con: sqlite3.Connection, kind: str) -> dict:
             rows.append({"a": "" if same[0] else esc(cells[0]), "b": "" if same[1] else esc(cells[1] or "—"), "c": esc(cells[2] or "—"),
                          "n": str(len(mine)), "p": str(len({who(by_t[g['transcript_id']]) for g in mine})), "q": q})
             last = cells
-        note = "次數只表示被標記的段落數，不代表重要程度。"
+        note = "次數是被標記的段落數，不代表重要程度；來源數是有幾位受訪者或幾種紀錄提到。"
     elif kind == "sources":
         kinds = [k for k in SOURCES if any(kind_of(t) == k for t in ts)]
         cols = [("name", "主題"), *[(k, SOURCES[k][0]) for k in kinds], ("n", "來源種類")]

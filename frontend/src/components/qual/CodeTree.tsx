@@ -49,7 +49,7 @@ export function CodeTree({ codes }: { codes: Code[] }) {
               <Field label="層級"><Select value={draft.level} onChange={(e) => setDraft({ ...draft, level: e.target.value })}>
                 {Object.entries(LEVELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </Select></Field>
-              <Field label="父節點"><Select value={draft.parent_id ?? ""} onChange={(e) => setDraft({ ...draft, parent_id: e.target.value ? Number(e.target.value) : null })}>
+              <Field label="上一層（歸到哪一類）"><Select value={draft.parent_id ?? ""} onChange={(e) => setDraft({ ...draft, parent_id: e.target.value ? Number(e.target.value) : null })}>
                 <option value="">（最上層）</option>
                 {flatten(codes).filter((x) => !banned.has(x.code.id)).map(({ code, depth }) => <option key={code.id} value={code.id}>{indent(depth)}{code.name}</option>)}
               </Select></Field>

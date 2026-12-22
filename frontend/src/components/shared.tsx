@@ -44,7 +44,7 @@ export function ApaTable({ table }: { table: ResultTable }) {
             <tr>{table.columns.map((c) => <th key={c.key} className={cn("px-2.5 py-1 font-normal whitespace-nowrap", c.align === "left" ? "text-left" : "text-center", c.italic && "italic")}>{c.label}</th>)}</tr>
           </thead>
           <tbody>{table.rows.map((r, i) => (
-            <tr key={i}>{table.columns.map((c) => <td key={c.key} className={cn("px-2.5 py-0.5 tabular-nums", c.align === "left" ? "text-left" : "text-center")}><Rich text={String(r[c.key] ?? "")} /></td>)}</tr>
+            <tr key={i}>{table.columns.map((c) => <td key={c.key} className={cn("px-2.5 py-0.5 tabular-nums", String(r[c.key] ?? "").length > 24 && "min-w-52", /^[\d\s.,<>[\]*\\−-]+$/.test(String(r[c.key] ?? "")) && "whitespace-nowrap", c.align === "left" ? "text-left" : "text-center")}><Rich text={String(r[c.key] ?? "")} /></td>)}</tr>
           ))}</tbody>
         </table>
       </div>
