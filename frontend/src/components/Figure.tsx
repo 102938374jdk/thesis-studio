@@ -99,7 +99,7 @@ function Forest({ f }: { f: Record<string, any> }) {
     .map(t).filter((v) => Number.isFinite(v))
   const min = Math.min(...ends), max = Math.max(...ends), pad = (max - min) * 0.05 || 1
   const lo = min - pad, hi = max + pad
-  const labelW = Math.min(280, Math.ceil(Math.max(60, ...all.map((r) => textWidth(r.label))))) + 4, plotW = 260, gap = 24, rowH = 24, top = 26
+  const labelW = Math.min(window.innerWidth < 640 ? 96 : 240, Math.ceil(Math.max(60, ...all.map((r) => textWidth(r.label))))) + 4, plotW = window.innerWidth < 640 ? 170 : 260, gap = 16, rowH = 24, top = 26
   const valueW = Math.ceil(Math.max(...all.map((r) => textWidth(value(r))), textWidth(predText), textWidth("估計值 [CI]"))) + 8
   const x0 = labelW + gap, x1 = x0 + plotW, W = x1 + gap + valueW
   const x = (v: number) => x0 + ((t(v) - lo) / (hi - lo)) * plotW
