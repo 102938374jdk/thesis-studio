@@ -50,6 +50,22 @@ def import_project(file: UploadFile = File(...), name: str | None = Form(None)) 
     return projects.info(projects.import_zip(file.file.read(), name))
 
 
+@global_router.get("/archived")
+def archived() -> list[dict[str, Any]]:
+    return projects.list_archived()
+
+
+@global_router.post("/archived/{name}/restore")
+def restore_archived(name: str) -> dict[str, Any]:
+    return projects.info(projects.restore_archived(name))
+
+
+@global_router.delete("/archived/{name}")
+def delete_archived(name: str) -> dict[str, bool]:
+    projects.delete_archived(name)
+    return {"ok": True}
+
+
 @global_router.get("/projects/{slug}")
 def get_project(slug: str) -> dict[str, Any]:
     return projects.info(slug)

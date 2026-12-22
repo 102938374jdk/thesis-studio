@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import config, db
 from ..core import apa, projects
 from ..deps import Con, Root
 from ..services import library as lib
@@ -164,7 +164,7 @@ def source_file(sid: int, con: Con, root: Root) -> FileResponse:
     s = lib.get(con, sid)
     p = root / "sources" / s["file_name"]
     if not s["file_name"] or not p.exists():
-        raise HTTPException(404, "此文獻沒有附檔")
+        raise HTTPException(404, "原始檔只存在當初上傳的那台裝置；文字內容已同步，可照常搜尋與引用" if config.WEB and s["file_name"] else "此文獻沒有附檔")
     return FileResponse(p, filename=s["file_name"], content_disposition_type="inline")
 
 

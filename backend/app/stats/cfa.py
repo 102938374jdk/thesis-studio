@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import semopy
 from scipy import stats as st
 
 from .base import AnalysisError, check, complete, f2, fp, nz, par, pt, register, result, stars, table
@@ -12,6 +11,8 @@ from .base import AnalysisError, check, complete, f2, fp, nz, par, pt, register,
 @register("cfa", "驗證性因素分析", "量表", "適配指標、標準化負荷量、組合信度 CR 與 AVE",
           [par("factors", "構面與題項", "columns_group", numeric_only=True, help="{構面名: [題項欄位]}")])
 def cfa(df, p):
+    import semopy  # 連帶載入 sympy，較慢，用到才載
+
     factors = p["factors"]
     items = [c for cols in factors.values() for c in cols]
     if len(items) != len(set(items)):

@@ -1,0 +1,6 @@
+{
+  "version": "314.0.8",
+  "core": ["fastapi", "numpy", "lxml", "pyparsing", "tzdata"],
+  "stats": ["pandas", "scipy", "statsmodels", "scikit-learn", "xlrd"],
+  "cfa": ["sympy"]
+}

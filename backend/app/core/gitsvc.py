@@ -9,7 +9,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import db
+from .. import config, db
+from . import webgit
 
 GITIGNORE = "*\n!.gitignore\n!drafts/\n!drafts/**\n"
 REF_RE = re.compile(r"^[0-9a-f]{7,40}$")
@@ -17,6 +18,13 @@ BRANCH_RE = re.compile(r"^(?![-/.])(?!.*(\.\.|//|@\{|\.lock$|/$|\.$))[\w\u3400-\
 
 
 def git(root: Path, *args: str, check: bool = True) -> str:
+    if config.WEB:
+        try:
+            return webgit.run(root, args)
+        except webgit.WebGitError as e:
+            if check:
+                raise HTTPException(500, f"版本紀錄失敗：{e}") from e
+            return ""
     r = subprocess.run(
         ["git", "-c", "user.name=Thesis Studio", "-c", "user.email=thesis-studio@localhost",
          "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.quotepath=false", *args],
@@ -28,7 +36,7 @@ def git(root: Path, *args: str, check: bool = True) -> str:
 
 
 def init(root: Path) -> None:
-    if not (root / ".git").exists():
+    if not (root / (webgit.FILE if config.WEB else ".git")).exists():
         git(root, "init", "-b", "main")
     (root / ".gitignore").write_text(GITIGNORE, "utf-8")
 

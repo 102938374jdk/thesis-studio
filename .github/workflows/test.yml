@@ -1,8 +1,10 @@
-name: test
+name: 測試與部署
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_dispatch:
 permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -18,3 +20,20 @@ jobs:
       - run: .venv/bin/python -m pytest -q -p no:warnings
         working-directory: backend
       - run: backend/.venv/bin/python scripts/verify.py
+      # 網頁版：同一套後端測試在瀏覽器用的 Python（Pyodide）再跑一次
+      - run: backend/.venv/bin/python scripts/build_web.py --tests
+      - run: node scripts/build_pyc.mjs
+      - run: node scripts/build_pyc.mjs --test
+      - run: backend/.venv/bin/python scripts/build_web.py
+      - run: npm --prefix frontend run build:web
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: frontend/dist-web }
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4

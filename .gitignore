@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-web/
 .venv/
 __pycache__/
 .pytest_cache/
@@ -9,3 +10,4 @@ workspaces/*
 config/*.json
 config/*.tmp
 .env
+frontend/public/py/

@@ -13,6 +13,13 @@ from .core import auth
 from .core.llm import LLMError
 
 
+def include(app: FastAPI, name: str) -> None:
+    mod = importlib.import_module(f"{routers.__name__}.{name}")
+    for attr in ("global_router", "router"):
+        if hasattr(mod, attr):
+            app.include_router(getattr(mod, attr))
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="thesis-studio", version="0.1.0")
     # 只接受本機 Host，擋 DNS rebinding；不開 CORS（開發時由 Vite proxy 轉發）。
@@ -39,10 +46,10 @@ def create_app() -> FastAPI:
         return JSONResponse({"detail": str(exc)}, 502)
 
     for m in pkgutil.iter_modules(routers.__path__):
-        mod = importlib.import_module(f"{routers.__name__}.{m.name}")
-        for attr in ("global_router", "router"):
-            if hasattr(mod, attr):
-                app.include_router(getattr(mod, attr))
+        if not (config.WEB and m.name == "quant"):  # 瀏覽器版稍後由 web.load_stats() 載入
+            include(app, m.name)
+    if config.WEB:  # 網頁檔案由靜態網站提供
+        return app
 
     dist = config.ROOT / "frontend" / "dist"
 
@@ -60,4 +67,5 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+if not config.WEB:
+    app = create_app()

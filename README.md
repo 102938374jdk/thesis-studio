@@ -20,17 +20,22 @@
 
 想先看完整流程：首頁按「建立範例專案」。
 
-## 線上使用（GitHub Codespaces）
+## 線上版
 
-GitHub repo 頁面按 **Code → Codespaces → Create codespace on main**。第一次約需數分鐘安裝，完成後在「連接埠」分頁開啟 8321。
+網址：https://102938374jdk.github.io/thesis-studio/ 。打開就能用，不必安裝；整套 Python 後端直接在瀏覽器裡執行，沒有伺服器。
 
-- 線上版一定要登入：第一次開啟會請你設定密碼，之後每台裝置登入一次（30 天有效）。連錯 5 次鎖一分鐘。
-- 連接埠仍請維持 **Private**，多一層 GitHub 帳號保護；尤其在設定密碼之前，先開啟的人就能設定密碼。
-- 本機版預設不用登入，可在「設定 → 登入密碼」啟用。忘記密碼就刪除 `config/auth.json` 重設，專案不受影響。
-- Codespace 閒置會停止，久未使用會被 GitHub 刪除，裡面的專案也會消失。離開前請在首頁「匯出 zip」。
-- `workspaces/` 不會進 GitHub。未去識別化的研究資料請留在本機版，不要上傳到雲端。
-- 免費時數有限，用完請按 Stop codespace。
-- 停止後重新開啟時會自動啟動；手動啟動用 `bash scripts/start.sh`。
+- 不登入：資料只存在這個瀏覽器，清除瀏覽資料就會消失。
+- 登入（email 或 Google）：論文先在瀏覽器加密（AES-GCM），再同步到 Firestore。備援碼請收好，密碼和備援碼都遺失就救不回來。
+- 同步範圍：文獻、草稿、資料集、逐字稿、版本紀錄。PDF 原檔與匯出檔不上雲端；單一專案上限約 36 MB。
+- 兩台裝置都改過同一個專案時，兩份都會保留。
+- 和本機版的差別：沒有 AI 改寫、不能匯入 SPSS `.sav`、不能用 Pandoc 匯出；版本紀錄只用於網頁版。兩邊用「匯出 zip／匯入 zip」搬專案。
+- 一次只能開一個分頁。
+
+建置：`scripts/build_web.py` 打包後端 → `node scripts/build_pyc.mjs` 預先編譯 → `npm --prefix frontend run build:web`。推送到 main 會自動測試並部署。雲端權限規則在 `firebase/firestore.rules`，修改後要在 `firebase/` 執行 `firebase deploy --only firestore:rules --project thesis-studio-tw`。
+
+## 本機版的登入密碼
+
+預設不用登入，可在「設定 → 登入密碼」啟用。忘記密碼就刪除 `config/auth.json` 重設，專案不受影響。
 
 ## 測試與驗證
 

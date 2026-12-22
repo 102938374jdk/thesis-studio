@@ -185,7 +185,7 @@ def init_db(path: Path) -> None:
     try:
         con.executescript(SCHEMA)
         con.execute(
-            "INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),)
+            "INSERT INTO meta(key,value) VALUES('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(SCHEMA_VERSION),)
         )
         con.commit()
     finally:

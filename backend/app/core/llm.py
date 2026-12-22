@@ -9,8 +9,7 @@ import subprocess
 import tempfile
 from abc import ABC, abstractmethod
 from typing import Any
-
-import httpx
+from urllib.parse import urlsplit
 
 from .. import config
 
@@ -76,7 +75,7 @@ class OpenAICompatibleProvider(LLMProvider):
 
     def __init__(self, base_url: str, model: str, timeout: float):
         self.base_url, self.model, self.timeout = base_url.rstrip("/"), model, timeout
-        host = httpx.URL(self.base_url).host if self.base_url.startswith("http") else ""
+        host = urlsplit(self.base_url).hostname or ""
         self.is_local = host in ("localhost", "127.0.0.1", "::1")
 
     def status(self) -> dict[str, Any]:
@@ -147,6 +146,8 @@ class CLIProvider(LLMProvider):
 
 
 def _post(url: str, headers: dict, body: dict, timeout: float) -> dict[str, Any]:
+    import httpx
+
     try:
         r = httpx.post(url, headers=headers, json=body, timeout=timeout)
     except httpx.HTTPError as e:

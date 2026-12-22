@@ -1,0 +1,36 @@
+rules_version = '2';
+// 論文工作台：每個人只能讀寫自己的資料；內容都是瀏覽器端加密後的密文。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isMe(uid) { return request.auth != null && request.auth.uid == uid; }
+    function data() { return request.resource.data; }
+    function wrapped(k) { return !(k in data().wk) || (data().wk[k] is map && data().wk[k].keys().hasOnly(['s', 'i', 'c'])
+      && data().wk[k].s is string && data().wk[k].s.size() < 100 && data().wk[k].i is string && data().wk[k].i.size() < 100
+      && data().wk[k].c is string && data().wk[k].c.size() < 200); }
+
+    match /users/{uid} {
+      allow get, delete: if isMe(uid);
+      allow create, update: if isMe(uid)
+        && data().keys().hasOnly(['wk', 'probe', 'updatedAt']) && data().keys().hasAll(['wk', 'probe', 'updatedAt'])
+        && data().wk is map && data().wk.keys().hasOnly(['pw', 'dp', 'rc']) && 'rc' in data().wk
+        && wrapped('pw') && wrapped('dp') && wrapped('rc')
+        && data().probe is string && data().probe.size() < 200 && data().updatedAt == request.time;
+
+      match /projects/{cid} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && cid.matches('^[a-z0-9]{20}$')
+          && data().keys().hasOnly(['rev', 'bid', 'n', 'gone', 'meta', 'updatedAt']) && data().keys().hasAll(['rev', 'bid', 'n', 'gone', 'meta', 'updatedAt'])
+          && data().rev is int && data().rev == (resource == null ? 1 : resource.data.rev + 1)
+          && data().bid is string && data().bid.matches('^[a-z0-9]{12}$')
+          && data().n is int && data().n >= 1 && data().n <= 40 && data().gone is bool
+          && data().meta is bytes && data().meta.size() < 2000 && data().updatedAt == request.time;
+
+        match /parts/{pid} {
+          allow read, delete: if isMe(uid);
+          allow create: if isMe(uid) && pid.matches('^[a-z0-9]{12}_[0-9]{1,2}$')
+            && data().keys().hasOnly(['d']) && data().d is bytes && data().d.size() <= 900000;
+        }
+      }
+    }
+  }
+}

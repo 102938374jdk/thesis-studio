@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .. import db
+from .. import config, db
 from ..core import vectors
 
 FIELDS = {
@@ -114,7 +114,7 @@ def pdf_pages(data: bytes) -> list[tuple[int, str]]:
         raise
     except Exception as e:
         raise HTTPException(400, f"PDF 無法解析：{type(e).__name__}") from e
-    if sum(len(t.strip()) for _, t in pages) < 40 * max(1, len(pages)):
+    if not config.WEB and sum(len(t.strip()) for _, t in pages) < 40 * max(1, len(pages)):
         import pdfplumber
 
         with pdfplumber.open(io.BytesIO(data)) as pdf:

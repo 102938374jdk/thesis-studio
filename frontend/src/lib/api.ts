@@ -1,17 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useParams } from "react-router-dom"
 import { toast } from "sonner"
+import { WEB, webFetch } from "@/web/client"
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData
   let res: Response
   try {
-    res = await fetch(`/api${path}`, {
+    res = await (WEB ? webFetch : fetch)(`/api${path}`, {
       method,
       headers: body && !form ? { "Content-Type": "application/json" } : undefined,
       body: form ? body : body === undefined ? undefined : JSON.stringify(body),
     })
-  } catch {
+  } catch (e) {
+    if (WEB) throw e
     throw new Error("連不上本機後端，請確認 start.bat 的視窗還開著")
   }
   if (!res.ok) {

@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:web": "tsc --noEmit && vite build --mode web && node -e \"require('fs').copyFileSync('dist-web/index.html','dist-web/404.html')\""
   },
   "dependencies": {
     "@radix-ui/react-checkbox": "^1.4.6",
@@ -23,6 +24,7 @@
     "clsx": "^2.1.1",
     "d3": "^7.9.2",
     "diff": "^9.0.0",
+    "firebase": "^13.5.1",
     "lucide-react": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -38,6 +40,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "pyodide": "^314.0.8",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",

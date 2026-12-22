@@ -7,6 +7,7 @@ import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams 
 import { request } from "@/lib/api"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { AccountButton } from "@/web/WebRoot"
 
 const Home = lazy(() => import("./pages/Home"))
 const pages = {
@@ -49,6 +50,7 @@ function Shell() {
             </div>
           ))}
           <NavLink to={`/p/${slug}/settings`} className={(s) => cn(link(s), "md:mt-auto")}><Settings2 />設定</NavLink>
+          <AccountButton dark />
         </nav>
       </aside>
       <main className="min-w-0 flex-1"><Suspense fallback={<p className="p-8 text-muted">載入中</p>}><Outlet key={slug} /></Suspense></main>

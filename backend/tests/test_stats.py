@@ -203,6 +203,21 @@ def test_multilevel(df):
     assert 0 < s["icc"] < 1 and s["n_groups"] == 10
 
 
+@pytest.mark.parametrize("seed,sd", [(3, .6), (4, .6), (5, 1.5), (6, .3)])
+def test_multilevel_matches_closed_form(seed, sd):
+    """平衡設計的 REML 等於 ANOVA 公式解，可獨立驗證最佳化沒有停在錯誤解。"""
+    rng = np.random.default_rng(seed)
+    k, m = 20, 15
+    g = np.repeat(np.arange(k), m)
+    d = pd.DataFrame({"y": 2 + rng.normal(0, sd, k)[g] + rng.normal(size=k * m), "g": g})
+    means = d.groupby("g")["y"].mean()
+    msb = m * means.var()
+    msw = ((d["y"] - means.to_numpy()[g]) ** 2).sum() / (k * (m - 1))
+    tau = max(0, (msb - msw) / m)
+    s = run(d, "multilevel", dv="y", cluster="g")["stats"]
+    assert s["tau00"] == pytest.approx(tau, abs=2e-3) and s["sigma2"] == pytest.approx(msw, abs=2e-3)
+
+
 def test_insignificant_text_says_so():
     rng = np.random.default_rng(7)
     d = pd.DataFrame({"a": rng.normal(size=60), "b": rng.normal(size=60)})

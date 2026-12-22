@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import re
 import secrets
 import shutil
@@ -127,7 +128,7 @@ def duplicate(slug: str, name: str) -> str:
     new = _free_slug(slugify(name))
     dst = config.workspaces_dir() / new
     # 不複製 .git：新專案從自己的歷史開始；向量索引可重建
-    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(".git", "lancedb", "project.sqlite*"))
+    shutil.copytree(src, dst, ignore=shutil.ignore_patterns(".git", "lancedb", "project.sqlite*", "versions.json", "cloud.json", ".sync*"))
     _backup_db(src / "project.sqlite", dst / "project.sqlite")
     rename(new, name, None)
     gitsvc.init(dst)
@@ -193,12 +194,54 @@ def import_zip(data: bytes, name: str | None = None) -> str:
     return slug
 
 
+def rmtree(p: Path) -> None:
+    """Git 物件檔在 Windows 是唯讀，需先解除才刪得掉。"""
+    def writable(fn, path, _exc):
+        os.chmod(path, 0o700)
+        fn(path)
+
+    shutil.rmtree(p, onexc=writable)
+
+
+def _trash() -> Path:
+    p = config.workspaces_dir() / ".trash"
+    p.mkdir(exist_ok=True)
+    return p
+
+
+def _archived_dir(name: str) -> Path:
+    p = _trash() / name
+    if not SLUG_RE.match(name) or not (p / "project.sqlite").exists():
+        raise HTTPException(404, "找不到封存的專案")
+    return p
+
+
+def list_archived() -> list[dict[str, Any]]:
+    out = []
+    for p in _trash().iterdir():
+        if SLUG_RE.match(p.name) and (p / "project.sqlite").exists():
+            with db.session(p / "project.sqlite") as con:
+                row = con.execute("SELECT value FROM meta WHERE key='name'").fetchone()
+            out.append({"id": p.name, "name": row[0] if row else p.name})
+    return sorted(out, key=lambda x: x["id"])
+
+
+def restore_archived(name: str) -> str:
+    src = _archived_dir(name)
+    slug = _free_slug(re.sub(r"-\d{14}$", "", name))
+    shutil.move(str(src), str(config.workspaces_dir() / slug))
+    return slug
+
+
+def delete_archived(name: str) -> None:
+    """永久刪除；只能刪已封存的專案。"""
+    rmtree(_archived_dir(name))
+
+
 def archive(slug: str) -> str:
     """不永久刪除：移到 workspaces/.trash。"""
     src = project_dir(slug)
-    trash = config.workspaces_dir() / ".trash"
-    trash.mkdir(exist_ok=True)
-    dst = trash / f"{slug}-{datetime.now():%Y%m%d%H%M%S}"
+    dst = _trash() / f"{slug}-{datetime.now():%Y%m%d%H%M%S}"
     shutil.move(str(src), str(dst))
     return str(dst)
 

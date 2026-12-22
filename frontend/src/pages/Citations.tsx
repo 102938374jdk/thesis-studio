@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { Load, Page, Rich } from "@/components/shared"
 import { Badge, Button, Card, CardTitle, Checkbox, Empty, Field, Input, Notice, Select, type Tone } from "@/components/ui"
+import { download } from "@/web/client"
 import { useGet, useProject, useSend } from "@/lib/api"
 
 interface Place { section_id: number; block_id: number; label: string; text: string }
@@ -56,7 +57,7 @@ function ExportCard({ ok }: { ok: boolean }) {
   const [force, setForce] = useState(false)
   const files = useGet<{ file: string; size: number; modified: string }[]>("/exports")
   const url = (n: string) => `/api/projects/${slug}/exports/${encodeURIComponent(n)}`
-  const go = useSend<void, { file: string }>(() => ({ method: "POST", path: "/exports", body: { ...f, allow_issues: force } }), { success: "已匯出", onSuccess: (r) => { location.href = url(r.file) } })
+  const go = useSend<void, { file: string }>(() => ({ method: "POST", path: "/exports", body: { ...f, allow_issues: force } }), { success: "已匯出", onSuccess: (r) => { void download(url(r.file)) } })
   const inp = (k: string, label: string, ph = "") => <Field label={label}><Input value={f[k] ?? ""} placeholder={ph} onChange={(e) => { const n = { ...f, [k]: e.target.value }; setF(n); localStorage.setItem(key, JSON.stringify(n)) }} /></Field>
   return (
     <Card className="space-y-3">

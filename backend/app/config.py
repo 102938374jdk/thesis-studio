@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
+WEB = sys.platform == "emscripten"  # 瀏覽器版（Pyodide）：沒有子程序、執行緒、LanceDB
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -49,6 +51,8 @@ def load_settings() -> dict[str, Any]:
     if p.exists():
         stored = json.loads(p.read_text("utf-8"))
         data.update({k: v for k, v in stored.items() if k in DEFAULT_SETTINGS})
+    if WEB:
+        data["provider"] = "offline"  # 瀏覽器版不呼叫外部模型
     return data
 
 

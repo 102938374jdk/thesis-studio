@@ -1,6 +1,8 @@
 """迴歸、階層迴歸、中介、調節、多層次模型。"""
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
@@ -252,14 +254,20 @@ def moderation(df, p):
 
 
 def _mixed(y, X, groups):
-    for method in ("lbfgs", "powell"):
+    """隨機截距模型。L-BFGS／BFGS 會謊報收斂並停在錯誤解，所以改用不受此影響的方法各跑一次，取概似值最高者。"""
+    best = None
+    for method in ("powell", "cg", "nm"):
         try:
-            fit = sm.MixedLM(y, X, groups=groups).fit(reml=True, method=method)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                fit = sm.MixedLM(y, X, groups=groups).fit(reml=True, method=method)
         except (np.linalg.LinAlgError, ValueError):
             continue
-        if fit.converged and np.isfinite(fit.params).all() and np.isfinite(fit.scale):
-            return fit
-    raise AnalysisError("多層次模型無法收斂。請確認群組數足夠、各群有多筆資料，或減少預測變項。")
+        if fit.converged and np.isfinite(fit.llf) and np.isfinite(fit.bse_fe).all() and (best is None or fit.llf > best.llf + 1e-6):
+            best = fit
+    if best is None:
+        raise AnalysisError("多層次模型無法收斂，請檢查群組人數或減少預測變項。")
+    return best
 
 
 @register("multilevel", "多層次模型", "模型", "隨機截距模型與組內相關係數 ICC",

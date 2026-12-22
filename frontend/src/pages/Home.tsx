@@ -9,6 +9,8 @@ import { Button, Confirm, Dialog, Empty, Field, Input, Textarea } from "@/compon
 import { request } from "@/lib/api"
 import type { Project } from "@/lib/types"
 import { nf } from "@/lib/utils"
+import { WEB } from "@/web/client"
+import { AccountButton, purgeCloud } from "@/web/WebRoot"
 
 type Editing = { mode: "new" | "copy" | "rename"; project?: Project } | null
 
@@ -22,7 +24,7 @@ export default function Home() {
   const refresh = () => qc.invalidateQueries({ queryKey: ["projects"] })
   const run = useMutation({
     mutationFn: (f: () => Promise<Project | { moved_to: string }>) => f(),
-    onSuccess: (r) => { refresh(); setEdit(null); if ("moved_to" in r) toast.success(`已移到 ${r.moved_to}`) },
+    onSuccess: (r) => { refresh(); setEdit(null); if ("moved_to" in r) { toast.success("已封存"); qc.invalidateQueries({ queryKey: ["archived"] }) } },
   })
   const open = (f: () => Promise<Project>, to: string) => run.mutate(async () => { const p = await f(); await refresh(); go(`/p/${p.slug}/${to}`); return p })
   const demo = () => open(() => request<Project>("POST", "/projects/demo"), "health")
@@ -30,12 +32,13 @@ export default function Home() {
   return (
     <div className="mx-auto min-h-dvh max-w-6xl px-4 py-8 md:px-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold">論文專案</h1><p className="text-muted">每個專案的文獻、資料與草稿各自存在這台電腦的 workspaces 資料夾。</p></div>
+        <div><h1 className="text-2xl font-semibold">論文專案</h1><p className="text-muted">{WEB ? "登入後會加密同步，換裝置也能接著寫。" : "每個專案的文獻、資料與草稿各自存在這台電腦的 workspaces 資料夾。"}</p></div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => file.current?.click()}><Upload />匯入 zip</Button>
           <Button variant="outline" onClick={demo} loading={run.isPending && !edit}><FlaskConical />建立範例專案</Button>
           <Button onClick={() => setEdit({ mode: "new" })}><Plus />新增專案</Button>
           <LogoutButton />
+          <AccountButton />
           <input ref={file} type="file" accept=".zip" hidden onChange={(e) => {
             const f = e.target.files?.[0]; e.target.value = ""
             if (!f) return
@@ -64,6 +67,7 @@ export default function Home() {
           ))}
         </ul>}
       </Load>
+      <Archived />
       {edit && <EditDialog edit={edit} onClose={() => setEdit(null)} pending={run.isPending} onSubmit={(name, description) => {
         const p = edit.project
         if (edit.mode === "new") open(() => request<Project>("POST", "/projects", { name, description }), "library")
@@ -71,9 +75,38 @@ export default function Home() {
         else run.mutate(() => request<Project>("PATCH", `/projects/${p!.slug}`, { name, description }))
       }} />}
       <Confirm open={!!trash} onOpenChange={() => setTrash(null)} title="封存專案" confirmLabel="封存" onConfirm={() => { const s = trash!.slug; run.mutate(() => request("DELETE", `/projects/${s}`)) }}>
-        「{trash?.name}」會移到 workspaces/.trash，不會永久刪除；要復原時把資料夾搬回 workspaces 即可。
+        「{trash?.name}」會移到下方的「已封存」，不會永久刪除，隨時可以復原。
       </Confirm>
     </div>
+  )
+}
+
+function Archived() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ["archived"], queryFn: () => request<{ id: string; name: string }[]>("GET", "/archived") })
+  const [del, setDel] = useState<{ id: string; name: string } | null>(null)
+  const act = useMutation({
+    mutationFn: (f: () => Promise<string>) => f(),
+    onSuccess: (m) => { toast.success(m); qc.invalidateQueries({ queryKey: ["archived"] }); qc.invalidateQueries({ queryKey: ["projects"] }) },
+  })
+  if (!q.data?.length) return null
+  return (
+    <details className="mt-6">
+      <summary className="cursor-pointer text-muted hover:text-ink">已封存（{q.data.length}）</summary>
+      <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+        {q.data.map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+            <span className="min-w-40 flex-1 wrap-anywhere">{p.name}</span>
+            <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(async () => { await request("POST", `/archived/${p.id}/restore`); return "已復原" })}>復原</Button>
+            <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => setDel(p)}>永久刪除</Button>
+          </li>
+        ))}
+      </ul>
+      <Confirm open={!!del} onOpenChange={() => setDel(null)} title="永久刪除專案" confirmLabel="永久刪除"
+        onConfirm={() => { const id = del!.id; act.mutate(async () => { await purgeCloud(id); await request("DELETE", `/archived/${id}`); return "已永久刪除" }) }}>
+        「{del?.name}」的文獻、資料、草稿與版本紀錄都會刪掉{WEB && "，包括雲端那份"}，無法復原。
+      </Confirm>
+    </details>
   )
 }
 
