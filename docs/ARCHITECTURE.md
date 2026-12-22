@@ -23,7 +23,8 @@ UI 與訊息全為台灣繁體中文。
     {"type":"scatter","title":"","xLabel":"","yLabel":"","data":[{"x":1,"y":2}],"line":[{"x":1,"y":1.8},{"x":5,"y":4.2}]},
     {"type":"line","title":"","x":"n","series":["power"],"data":[{"n":10,"power":0.2}]},
     {"type":"heatmap","title":"","labels":["A","B"],"matrix":[[1,0.3],[0.3,1]]},
-    {"type":"path","title":"","nodes":[{"id":"X","label":"X"}],"edges":[{"from":"X","to":"M","label":".42***"}]}
+    {"type":"path","title":"","nodes":[{"id":"X","label":"X"}],"edges":[{"from":"X","to":"M","label":".42***"}]},
+    {"type":"dendrogram","title":"","leaves":["A區"],"max":9.1,"cut":3.2,"links":[[[0,0],[1,0],[1,1],[0,1]]]}
   ],
   "checks": [{"name":"常態性（自我效能）","status":"pass|warn|fail","detail":"W = 0.98, p = .21","suggestion":"","alternative":{"kind":"wilcoxon","label":"改用 Wilcoxon","params":{}}|null}],
   "text": "APA 7 中文敘述，可直接貼進第四章，統計符號以 *斜體* 標記",
