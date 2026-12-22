@@ -47,7 +47,7 @@ def test_registry_has_all_kinds():
     expected = ("descriptives frequencies reliability efa correlation regression hierarchical_regression paired_t wilcoxon "
                 "independent_t mannwhitney anova ancova kruskal chi_square assumptions power cfa mediation moderation multilevel sem cluster "
                 "item_analysis one_sample_t rm_anova friedman two_way_anova mixed_anova group_differences manova logistic "
-                "partial_correlation multiple_response goodness_of_fit rater_agreement common_method data_check")
+                "partial_correlation multiple_response goodness_of_fit rater_agreement common_method curve_fit factorial_anova roc method_agreement equivalence survival count_regression paired_proportion randomize single_case interrupted_ts meta_analysis delphi ahp sus data_check")
     assert set(engine.REGISTRY) == set(expected.split())
 
 

@@ -19,11 +19,11 @@ const groupWord = (p: Param) => ({ blocks: "步驟", latents: "變項" }[p.name]
 
 export const useKinds = () => useQuery({ queryKey: ["analysis-kinds"], queryFn: () => request<Kind[]>("GET", "/analysis-kinds"), staleTime: Infinity })
 
-interface RunnerProps { datasets: Dataset[]; selected?: Dataset; onSelect: (id: number) => void; onDone: (a: Analysis) => void }
+interface RunnerProps { ask?: string; datasets: Dataset[]; selected?: Dataset; onSelect: (id: number) => void; onDone: (a: Analysis) => void }
 const MODE = "quant-mode"
 
 export function Runner(props: RunnerProps) {
-  const [mode, setMode] = useState(() => localStorage.getItem(MODE) === "pro" ? "pro" : "plain")
+  const [mode, setMode] = useState(() => !props.ask && localStorage.getItem(MODE) === "pro" ? "pro" : "plain")
   return (
     <div className="space-y-4">
       <div role="group" aria-label="選擇方式" className="inline-flex max-w-full flex-wrap gap-1 rounded-md bg-sunken p-1">
@@ -37,9 +37,9 @@ export function Runner(props: RunnerProps) {
   )
 }
 
-function PlainRunner({ datasets, selected, onSelect, onDone }: RunnerProps) {
+function PlainRunner({ ask, datasets, selected, onSelect, onDone }: RunnerProps) {
   const q = useKinds()
-  const [picked, setPicked] = useState<Question>()
+  const [picked, setPicked] = useState<Question | undefined>(() => QUESTIONS.flatMap((g) => g.items).find((i) => i.kind === ask))
   if (!picked) return (
     <Card className="space-y-5">
       <CardTitle sub="選最接近的一個就好，選錯可以再回來換。">你想知道什麼？</CardTitle>

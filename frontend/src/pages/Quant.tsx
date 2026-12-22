@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { Load, Page } from "@/components/shared"
 import { Tabs } from "@/components/ui"
 import { Datasets } from "@/components/quant/Datasets"
@@ -9,7 +10,9 @@ import { useGet } from "@/lib/api"
 
 export default function Quant() {
   const q = useGet<Dataset[]>("/datasets")
-  const [tab, setTab] = useState("data")
+  const [sp] = useSearchParams()
+  const ask = sp.get("ask") ?? undefined
+  const [tab, setTab] = useState(ask ? "run" : "data")
   const [datasetId, setDatasetId] = useState<number>()
   const [analysisId, setAnalysisId] = useState<number>()
   return (
@@ -19,7 +22,7 @@ export default function Quant() {
         return (
           <Tabs value={tab} onValueChange={setTab} tabs={[
             { value: "data", label: "資料集", content: <Datasets datasets={datasets} selected={selected} onSelect={setDatasetId} /> },
-            { value: "run", label: "執行分析", content: <Runner datasets={datasets} selected={selected} onSelect={setDatasetId} onDone={(a) => { setAnalysisId(a.id); setTab("results") }} /> },
+            { value: "run", label: "執行分析", content: <Runner ask={ask} datasets={datasets} selected={selected} onSelect={setDatasetId} onDone={(a) => { setAnalysisId(a.id); setTab("results") }} /> },
             { value: "results", label: "結果", content: <Results selected={analysisId} onSelect={setAnalysisId} /> },
           ]} />
         )

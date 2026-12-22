@@ -347,7 +347,170 @@ def _check_data(p, s, r):
             "系統不會自動刪。確定是無效問卷的話，到「資料集」用「排除資料」處理，並在論文寫明排除幾份、為什麼。" if bad else "")
 
 
-FN = {"item_analysis": _item, "one_sample_t": _one, "rm_anova": _rm, "friedman": _friedman, "two_way_anova": _twoway,
+def _num(v) -> str:
+    return f"{v:.4g}" if finite(v) else "算不出來"
+
+
+def _curvefit(p, s, r):
+    bad = any(c["status"] != "pass" and c["name"] in ("殘差規律", "斜率", "EC50 位置", "曲線可信度") for c in r["checks"])
+    pts = [f"這條線大約可以解釋「{p['y']}」高低變化的 {f2(s['r2'] * 100, 1)}%（R²）。R² 高不代表曲線形狀一定對。"]
+    pts += [f"{k}：約 {_num(v['estimate'])}，合理範圍 {_num(v['ci_low'])} 到 {_num(v['ci_high'])}。" for k, v in s["params"].items()]
+    if finite(s["lod"]):
+        pts.append(f"大約低於 {_num(s['lod'])} 就很難分辨有沒有（偵測極限）；要到 {_num(s['loq'])} 以上，量出來的數字才比較可靠（定量極限）。")
+    pts.append(f"只適用在量過的範圍（{_num(s['x_min'])} 到 {_num(s['x_max'])}），超出範圍不要直接套用。")
+    return ("曲線算出來了，但有地方要留意，先看下方檢查再使用。" if bad else f"曲線算出來了，可以描述「{p['x']}」和「{p['y']}」的對應關係。",
+            pts, "看圖上的點有沒有沿著線走；殘差圖最好看不出規律。")
+
+
+def _factorial(p, s, r):
+    sig = [k for k, v in s["effects"].items() if v["p"] < .05]
+    inter = [k for k in sig if s["effects"][k]["order"] > 1]
+    pts = [f"「{k}」：{'有' if v['p'] < .05 else '看不出有'}明顯作用（偏 η² = {nz(v['partial_eta2'])}）。" for k, v in list(s["effects"].items())[:10]]
+    if inter:
+        pts.append(f"「{'、'.join(inter)}」會互相影響，單一因素的結果要分情況講。")
+    if len(sig) < len(s["effects"]):
+        pts.append(NOT_SIG)
+    return (f"對「{p['dv']}」有明顯作用的是：{'、'.join(sig)}。" if sig else f"看不出這些因素讓「{p['dv']}」有明顯不同。",
+            pts, "只有在因素是你隨機分配時，才能說是它造成的差別。")
+
+
+def _roc(p, s, r):
+    a = s["auc"]
+    word = "方向可能選反了" if a < .5 else "幾乎分不出來" if s["ci_low"] <= .5 else "很好" if a >= .9 else "不錯" if a >= .8 else "普通" if a >= .7 else "偏弱"
+    return (f"用「{p['score']}」分辨兩類的能力：{word}（AUC = {nz(a, 3)}）。",
+            [f"AUC 的合理範圍是 {nz(s['ci_low'], 3)} 到 {nz(s['ci_high'], 3)}；.50 等於亂猜，1 是完全分得開。",
+             f"建議分界點：{_num(s['cutoff'])}。",
+             f"真正有狀況的人，約 {f2(s['sensitivity'] * 100, 0)}% 抓得出來；沒狀況的人，約 {f2(s['specificity'] * 100, 0)}% 不會被誤判。",
+             "分界點是從這批資料挑的，換一批人表現通常會差一些。"],
+            "不要只憑這個分數下個人診斷；先用另一批資料驗證。")
+
+
+def _agreement(p, s, r):
+    prop = finite(s["slope_p"]) and s["slope_p"] < .05
+    return (f"「{p['method_a']}」平均比「{p['method_b']}」{'高' if s['bias'] > 0 else '低' if s['bias'] < 0 else '多'} {_num(abs(s['bias']))}。",
+            [f"大約 95% 的情況下，兩者的差落在 {_num(s['loa_low'])} 到 {_num(s['loa_high'])} 之間。",
+             "能不能互相取代，統計不能替你決定：要看這麼大的差距在你的專業上能不能接受。"]
+            + (["差距會隨數值大小改變，上面的範圍不能一體適用。"] if prop else []),
+            "先和指導教授或依文獻定好可接受的差距，再對照這個範圍。")
+
+
+def _equivalence(p, s, r):
+    pts = [f"平均差 {f2(s['mean_diff'])}，合理範圍（90%）{f2(s['ci_low'])} 到 {f2(s['ci_high'])}；你設的可接受範圍是 {_num(s['low'])} 到 {_num(s['high'])}。"]
+    if s["equivalent"]:
+        return ("可以說差距在你設的可接受範圍內。", pts + ["「相等」是指小到你認定可以忽略，不是完全一樣。"],
+                "論文要寫明可接受範圍是怎麼決定的，而且是看資料前就定好。")
+    return ("還不能說兩者相等。", pts + ["這也不代表兩者一定不同，可能只是人數不夠。"], "不要事後放寬範圍；可以增加人數。")
+
+
+def _survival(p, s, r):
+    pts = [f"「{g}」：{v['n']} 人中 {v['events']} 人發生；"
+           + ("到追蹤結束時，發生的人還沒超過一半。" if v["median"] is None else f"大約一半的人在 {_num(v['median'])} 之前發生。")
+           for g, v in list(s["groups"].items())[:8]]
+    for g, v in list(s["hr"].items())[:6]:
+        pts.append(f"同一時間點，「{g}」發生事件的風險大約是「{v['reference']}」的 {f2(v['hr'])} 倍"
+                   f"（合理範圍 {f2(v['ci_low'])} 到 {f2(v['ci_high'])}）。")
+    if not s["logrank"]:
+        return "這是「多久之後發生」的整體情形，還沒有分組比較。", pts, ""
+    ok = s["logrank"]["p"] < .05
+    return ("各組發生的快慢有明顯不同。" if ok else "看不出各組發生的快慢有明顯不同。",
+            pts + [_p(s["logrank"]["p"])] + ([] if ok else [NOT_SIG]), "分組如果不是隨機分配的，不能說是分組造成的差別。")
+
+
+def _count(p, s, r):
+    co = [(k, v) for k, v in s["coefficients"].items() if k != "常數"]
+    sig = [(k, v) for k, v in co if v["p"] < .05]
+    pts = [f"「{k}」越高（或符合）時，次數傾向{'較多' if v['irr'] > 1 else '較少'}（IRR = {f2(v['irr'])}，合理範圍 {f2(v['ci_low'])} 到 {f2(v['ci_high'])}）。"
+           for k, v in sig[:6]]
+    pts.append(f"這次採用的是{'負二項' if s['model'] == 'negbin' else 'Poisson'}模型。")
+    pts.append("IRR 1.50 表示次數約多五成、0.70 約少三成；這是關聯，不代表是它造成的。")
+    return (f"和「{p['dv']}」次數有關的是：{'、'.join(f'「{k}」' for k, _ in sig[:6])}。" if sig else f"看不出這些因素和「{p['dv']}」的次數有關。"), pts, ""
+
+
+def _pairedprop(p, s, r):
+    ok = s["p"] < .05
+    pts = [f"「{k}」中是「{s['event']}」的占 {f2(v * 100, 0)}%。" for k, v in list(s["proportions"].items())[:8]] + [_p(s["p"])]
+    if ok and s["method"] == "cochran":
+        pairs = [f"「{x['a']}」比「{x['b']}」{'高' if x['diff'] > 0 else '低'}" for x in s["posthoc"] if x["p"] < .05]
+        pts.append(f"兩兩比較：{'；'.join(pairs)}。" if pairs else "兩兩比較時，沒有哪兩欄的差別大到可以確定。")
+    return (f"比例有明顯不同。" if ok else "看不出比例有明顯不同。", pts + ([] if ok else [NOT_SIG]),
+            "只有一組人時，改變也可能來自時間或練習。")
+
+
+def _randomize(p, s, r):
+    return (f"分好了，共 {s['n']} 人。", ["，".join(f"「{k}」{v} 人" for k, v in s["counts"].items()) + "。",
+            f"用同樣的人數、組名、區塊大小和種子 {s['seed']} 再跑一次，會得到同一份名單。"],
+            "收案前把名單交給不負責收案的人保管，並依序號分派，不要挑人。")
+
+
+def _singlecase(p, s, r):
+    pts = [f"{x['from']} 到 {x['to']}：平均{'增加' if x['mean_diff'] > 0 else '減少' if x['mean_diff'] < 0 else '沒有改變'}"
+           f" {f2(abs(x['mean_diff']))}；超過基線最好表現的次數占 {f2(x['pnd'], 0)}%，NAP = {nz(x['nap'])}。" for x in s["comparisons"][:6]]
+    sign = 1 if s["direction"] == "increase" else -1
+    good = all(sign * x["mean_diff"] > 0 and x["nap"] >= .66 for x in s["comparisons"])
+    return ("介入期的表現整體朝你希望的方向改變。" if good else "看不出介入期有穩定朝希望方向改變。",
+            pts + ["這些是描述，不是顯著性檢定；要搭配折線圖判讀。"],
+            "只有一次「基線→介入」時，很難排除其他原因；重複撤除或跨個案重現會更有說服力。")
+
+
+def _its(p, s, r):
+    co = s["coefficients"]
+    def say(k, up, down):
+        v = co[k]
+        return (f"{k}：{up if v['b'] > 0 else down} {f2(abs(v['b']))}" + ("（明顯）。" if v["p"] < .05 else "（不確定，可能只是波動）。"))
+    ok = co["水準變化"]["p"] < .05 or co["斜率變化"]["p"] < .05
+    return ("介入前後的走勢有明顯改變。" if ok else "看不出介入前後的走勢有明顯改變。",
+            [say("水準變化", "一開始往上跳", "一開始往下掉"), say("斜率變化", "之後每期多增加", "之後每期少增加"),
+             "這只說明改變發生在那個時間點前後，不能排除同時期的其他原因。"] + ([] if ok else [NOT_SIG]), "")
+
+
+def _meta(p, s, r):
+    null = 1 if s["log_ratio"] else 0
+    crosses = s["ci_low"] <= null <= s["ci_high"]
+    pts = [f"合併 {s['k']} 篇：{f2(s['pooled'])}，合理範圍 {f2(s['ci_low'])} 到 {f2(s['ci_high'])}（{null} 代表沒有效果）。",
+           f"研究之間的不一致程度 I² = {f2(s['i2'] * 100, 0)}%（{'高' if s['i2'] >= .75 else '中等偏高' if s['i2'] >= .5 else '不高'}）。"]
+    if finite(s["pred_low"]):
+        pts.append(f"下一個類似研究的結果，可能落在 {f2(s['pred_low'])} 到 {f2(s['pred_high'])}。")
+    if s["k"] < 10:
+        pts.append("研究不到 10 篇，看不太出來有沒有「只有好結果才被發表」的問題。")
+    return ("合併後看不出有明顯效果。" if crosses else f"合併後的結果{'大於' if s['pooled'] > null else '小於'} {null}，看得出有效果或關聯。",
+            pts, "合併結果的可信度取決於納入研究的品質；搜尋與篩選過程要寫清楚。")
+
+
+def _delphi(p, s, r):
+    done = [k for k, v in s["items"].items() if v["verdict"] == "達成共識"]
+    rest = [k for k, v in s["items"].items() if v["verdict"] != "達成共識"]
+    pts = [f"達成共識：{'、'.join(done[:15])}{' 等' if len(done) > 15 else ''}。" if done else "目前沒有題目達成共識。"]
+    if rest:
+        pts.append(f"還沒完全達成：{'、'.join(rest[:15])}{' 等' if len(rest) > 15 else ''}。")
+    if finite(s["w"]):
+        pts.append(f"專家對題目高低順序的一致程度 W = {nz(s['w'])}（0 到 1，越大越一致）。")
+    return (f"{s['n_items']} 題中有 {len(done)} 題達成共識。", pts,
+            "判定標準是常見做法之一，請依你引用的文獻確認；未達共識的題目可修改後進下一輪。")
+
+
+def _ahp(p, s, r):
+    top = sorted(s["weights"].items(), key=lambda kv: -kv[1])
+    ok = s["cr"] <= .10
+    return (f"權重最高的是「{top[0][0]}」。" if ok else "專家的判斷前後不太一致，權重先不要直接使用。",
+            [f"「{k}」占 {f2(v * 100, 1)}%。" for k, v in top[:10]] + [f"一致性比率 CR = {nz(s['cr'], 3)}（要 .10 以下）。"],
+            "" if ok else "請專家重新檢視互相矛盾的比較後再算一次。")
+
+
+def _sus(p, s, r):
+    m, pv = s["mean"], s["p"]
+    if finite(pv) and pv < .05:
+        answer = f"平均 {f2(m, 1)} 分，明顯{'高' if m > 68 else '低'}於常見基準 68 分。"
+    else:
+        answer = f"平均 {f2(m, 1)} 分，看不出和常見基準 68 分有明顯不同。"
+    return (answer, [f"分數範圍 0 到 100，但它不是百分比。合理範圍約 {f2(s['ci_low'], 1)} 到 {f2(s['ci_high'], 1)}。",
+                     f"共 {s['n']} 人作答。"], "想知道卡在哪裡，需要搭配訪談或操作觀察。")
+
+
+FN = {"curve_fit": _curvefit, "factorial_anova": _factorial, "roc": _roc, "method_agreement": _agreement,
+      "equivalence": _equivalence, "survival": _survival, "count_regression": _count, "paired_proportion": _pairedprop,
+      "randomize": _randomize, "single_case": _singlecase, "interrupted_ts": _its, "meta_analysis": _meta,
+      "delphi": _delphi, "ahp": _ahp, "sus": _sus,
+      "item_analysis": _item, "one_sample_t": _one, "rm_anova": _rm, "friedman": _friedman, "two_way_anova": _twoway,
       "mixed_anova": _mixed_anova, "group_differences": _groupdiff, "manova": _manova, "logistic": _logit,
       "partial_correlation": _partial, "multiple_response": _multi, "goodness_of_fit": _gof, "rater_agreement": _rater,
       "common_method": _cmb, "data_check": _check_data,

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, ArrowLeftRight, BookOpen, ChartColumn, ClipboardList, FileOutput, GitBranch, House, MessagesSquare, Network, PenLine, Radar, Settings2, Speech,
+  Activity, ArrowLeftRight, BookOpen, ChartColumn, ClipboardList, FileOutput, GitBranch, House, ListChecks, MessagesSquare, Network, PenLine, Radar, Settings2, Speech,
 } from "lucide-react"
 import { lazy, Suspense } from "react"
 import { Link, NavLink, Navigate, Outlet, Route, Routes, useNavigate, useParams } from "react-router-dom"
@@ -11,6 +11,7 @@ import { AccountButton } from "@/web/WebRoot"
 
 const Home = lazy(() => import("./pages/Home"))
 const pages = {
+  guide: lazy(() => import("./pages/Guide")),
   health: lazy(() => import("./pages/Health")), library: lazy(() => import("./pages/Library")), writing: lazy(() => import("./pages/Writing")),
   quant: lazy(() => import("./pages/Quant")), qual: lazy(() => import("./pages/Qual")), instruments: lazy(() => import("./pages/Instruments")),
   gaps: lazy(() => import("./pages/Gaps")), graph: lazy(() => import("./pages/Graph")), reviews: lazy(() => import("./pages/Reviews")),
@@ -19,9 +20,9 @@ const pages = {
 }
 type Key = keyof typeof pages
 const nav: { group: string; items: [Key, string, typeof House][] }[] = [
-  { group: "", items: [["health", "進度與健康度", Activity]] },
+  { group: "", items: [["guide", "研究步驟", ListChecks], ["health", "進度與健康度", Activity]] },
   { group: "文獻", items: [["library", "文獻庫", BookOpen], ["gaps", "缺口雷達", Radar], ["graph", "知識圖譜", Network]] },
-  { group: "研究", items: [["instruments", "問卷與訪談設計", ClipboardList], ["quant", "量化分析", ChartColumn], ["qual", "質性分析", Speech], ["mixed", "混合方法", ArrowLeftRight]] },
+  { group: "研究", items: [["instruments", "研究工具與表格", ClipboardList], ["quant", "量化分析", ChartColumn], ["qual", "質性分析", Speech], ["mixed", "混合方法", ArrowLeftRight]] },
   { group: "論文", items: [["writing", "寫作", PenLine], ["reviews", "口試模擬", MessagesSquare], ["citations", "引用檢查與匯出", FileOutput], ["versions", "版本", GitBranch]] },
 ]
 

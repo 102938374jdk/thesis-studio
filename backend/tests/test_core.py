@@ -303,4 +303,12 @@ def test_project_outlines(client):
             titles = [r["title"] for r in con.execute("SELECT title FROM sections")]
             assert con.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 5
         assert want in titles
+    for outline in projects.OUTLINES:
+        slug = client.post("/api/projects", json={"name": f"類型 {outline}", "outline": outline}).json()["slug"]
+        assert client.get(f"/api/projects/{slug}/guide").json() == {"type": outline, "done": []}
+        with db.session(projects.db_path(slug)) as con:
+            assert con.execute("SELECT COUNT(*) FROM chapters").fetchone()[0] == 5
+    g = f"/api/projects/{slug}/guide"
+    assert client.put(g, json={"type": "lab", "done": ["寫下研究問題"]}).json() == {"type": "lab", "done": ["寫下研究問題"]}
+    assert client.get(g).json()["type"] == "lab" and client.put(g, json={"type": "bad"}).status_code == 422
     assert client.post("/api/projects", json={"name": "x", "outline": "bad"}).status_code == 422

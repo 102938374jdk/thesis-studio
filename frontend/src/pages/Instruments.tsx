@@ -1,5 +1,6 @@
 import { Download } from "lucide-react"
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { Cvi } from "@/components/instruments/Cvi"
 import { Items, SpecForm } from "@/components/instruments/Editor"
 import { ResearchDocs } from "@/components/instruments/ResearchDocs"
@@ -12,9 +13,10 @@ import { cn } from "@/lib/utils"
 const KINDS = { scale: "量表", interview: "訪談大綱" }
 
 export default function Instruments() {
+  const [sp, setSp] = useSearchParams()
   return (
-    <Page title="問卷與訪談設計" sub="量表題項、專家效度、訪談大綱，以及同意書、邀請函和各種紀錄表。">
-      <Tabs tabs={[{ value: "tools", label: "問卷與訪談大綱", content: <Tools /> }, { value: "docs", label: "同意書與表格", content: <ResearchDocs /> }]} />
+    <Page title="研究工具與表格" sub="量表題項、專家效度、訪談大綱，以及同意書、邀請函和各種紀錄表。">
+      <Tabs value={sp.get("tab") ?? "tools"} onValueChange={(tab) => setSp({ tab }, { replace: true })} tabs={[{ value: "tools", label: "問卷與訪談大綱", content: <Tools /> }, { value: "docs", label: "同意書與表格", content: <ResearchDocs /> }]} />
     </Page>
   )
 }

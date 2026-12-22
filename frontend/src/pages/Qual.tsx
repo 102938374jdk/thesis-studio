@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { CodeTree } from "@/components/qual/CodeTree"
 import { Coder } from "@/components/qual/Coder"
 import { ImportDialog } from "@/components/qual/Import"
@@ -16,7 +17,9 @@ import { useGet, useSend } from "@/lib/api"
 export default function Qual() {
   const rows = useGet<TranscriptRow[]>("/transcripts")
   const codes = useGet<Code[]>("/codes")
-  const [tab, setTab] = useState("list")
+  const [sp, setSp] = useSearchParams()
+  const tab = sp.get("tab") ?? "list"
+  const setTab = (v: string) => setSp({ tab: v }, { replace: true })
   const [picked, setPicked] = useState<number | null>(null)
   const [importing, setImporting] = useState(false)
   const [del, setDel] = useState<TranscriptRow | null>(null)

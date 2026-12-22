@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import re
 import secrets
@@ -51,6 +52,60 @@ OUTLINES: dict[str, list[tuple[str, int, list[str]]]] = {
         ("研究方法與實施", 9000, ["研究方法", "研究場域與參與者", "研究架構與流程", "資料蒐集與分析", "研究信實度", "研究倫理"]),
         ("研究結果與討論", 15000, ["研究問題一之結果", "研究問題二之結果", "困難與解決策略", "綜合討論"]),
         _END],
+    "lab": [
+        _INTRO,
+        ("文獻探討", 15000, ["理論與原理", "材料或技術之發展", "影響因素之相關研究"]),
+        ("實驗方法", 9000, ["實驗設計與變因", "材料與設備", "實驗步驟", "量測與校正方法", "資料處理與誤差分析"]),
+        ("結果與討論", 12000, ["量測結果", "各因素之影響", "模型或曲線擬合結果", "誤差來源與綜合討論"]),
+        _END],
+    "clinical": [
+        _INTRO,
+        ("文獻探討", 15000, ["疾病或健康議題概述", "介入或評估方法之理論", "相關研究之實證結果"]),
+        ("研究方法", 9000, ["研究設計", "研究對象與收案條件", "介入或追蹤流程", "測量工具與結果指標", "統計分析", "研究倫理"]),
+        ("研究結果與討論", 12000, ["收案流程與基本資料", "主要結果", "次要結果", "綜合討論"]),
+        _END],
+    "single_case": [
+        _INTRO,
+        ("文獻探討", 15000, ["目標行為之意涵與理論", "介入策略之意涵與理論", "相關研究"]),
+        ("研究方法", 9000, ["實驗設計", "研究對象與情境", "介入方案", "測量工具與觀察者一致性", "實施程序", "資料分析"]),
+        ("研究結果與討論", 12000, ["各階段之表現與變化", "維持與類化效果", "社會效度", "綜合討論"]),
+        _END],
+    "system": [
+        _INTRO,
+        ("文獻探討", 15000, ["理論基礎", "相關系統或教材之比較", "評估方法"]),
+        ("設計與開發", 9000, ["需求分析", "設計理念與架構", "開發流程與工具", "評估對象與方法", "資料分析"]),
+        ("成果與評估", 12000, ["成果展示", "專家評估結果", "使用者評估結果", "修正歷程與綜合討論"]),
+        _END],
+    "action": [
+        _INTRO,
+        ("文獻探討", 15000, ["核心理念之意涵與理論", "教學或實務策略", "相關行動研究"]),
+        ("研究設計與實施", 9000, ["研究情境與問題", "參與者與研究者角色", "行動方案", "研究流程", "資料蒐集與分析", "研究信實度與倫理"]),
+        ("行動歷程與結果", 15000, ["第一循環之歷程與省思", "第二循環之歷程與省思", "行動方案之成效", "困難與解決策略", "綜合討論"]),
+        _END],
+    "secondary": [
+        _INTRO,
+        ("文獻探討", 15000, ["理論基礎", "制度或現象之發展背景", "影響因素之相關研究"]),
+        ("研究方法", 9000, ["研究架構與假設", "資料來源與樣本", "變項定義與處理", "分析模型"]),
+        ("研究結果與討論", 12000, ["描述統計", "主要模型結果", "穩健性檢查", "綜合討論"]),
+        _END],
+    "text": [
+        _INTRO,
+        ("文獻探討", 15000, ["理論觀點", "文本或時代背景", "相關研究"]),
+        ("研究方法", 9000, ["研究取徑", "文本範圍與選取原則", "分析架構與類目", "分析步驟", "研究信實度"]),
+        ("分析與討論", 16000, ["文本概況", "主題一之分析", "主題二之分析", "綜合討論"]),
+        _END],
+    "review": [
+        _INTRO,
+        ("文獻探討", 15000, ["核心概念界定", "理論觀點", "既有回顧之不足"]),
+        ("研究方法", 9000, ["文獻搜尋策略", "納入與排除標準", "篩選流程", "品質評估", "資料摘錄與統整方法"]),
+        ("研究結果與討論", 12000, ["文獻篩選結果", "納入研究之特徵", "品質評估結果", "整合結果", "異質性與發表偏差"]),
+        _END],
+    "expert": [
+        _INTRO,
+        ("文獻探討", 15000, ["核心概念之意涵", "相關理論", "評估指標之相關研究"]),
+        ("研究方法", 9000, ["研究架構與流程", "指標初稿之形成", "專家遴選", "問卷設計與實施", "資料分析與共識標準"]),
+        ("研究結果與討論", 12000, ["各輪意見與修正", "共識結果", "指標權重與排序", "綜合討論"]),
+        _END],
 }
 
 
@@ -94,7 +149,7 @@ def create(name: str, description: str = "", slug: str | None = None, outline: s
         (root / d).mkdir(parents=True)
     db.init_db(root / "project.sqlite")
     with db.session(root / "project.sqlite") as con:
-        _set_meta(con, name=name, description=description, created_at=datetime.now().isoformat(timespec="seconds"))
+        _set_meta(con, name=name, description=description, research_type=outline, created_at=datetime.now().isoformat(timespec="seconds"))
         for n, (title, words, secs) in enumerate(OUTLINES[outline], 1):
             cid = con.execute(
                 "INSERT INTO chapters(number,title,target_words) VALUES(?,?,?)", (n, title, words)
@@ -123,6 +178,15 @@ def info(slug: str) -> dict[str, Any]:
         "created_at": meta.get("created_at", ""), "counts": counts, "characters": words,
         "updated_at": datetime.fromtimestamp((root / "project.sqlite").stat().st_mtime).isoformat(timespec="seconds"),
     }
+
+
+def guide(slug: str, kind: str | None = None, done: list[str] | None = None) -> dict[str, Any]:
+    """研究步驟頁：研究類型與已勾選的步驟。舊專案沒有記類型時當作「還不確定」。"""
+    with db.session(db_path(slug)) as con:
+        if kind:
+            _set_meta(con, research_type=kind, guide_done=json.dumps([d[:100] for d in done or []], ensure_ascii=False))
+        meta = {r["key"]: r["value"] for r in con.execute("SELECT key,value FROM meta WHERE key IN ('research_type','guide_done')")}
+    return {"type": meta.get("research_type", "mixed"), "done": json.loads(meta.get("guide_done", "[]"))}
 
 
 def list_all() -> list[dict[str, Any]]:

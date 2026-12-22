@@ -17,12 +17,17 @@ class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
     slug: str | None = None
-    outline: Literal["mixed", "survey", "experiment", "qualitative"] = "mixed"
+    outline: Literal[tuple(projects.OUTLINES)] = "mixed"  # type: ignore[valid-type]
 
 
 class ProjectPatch(BaseModel):
     name: str | None = None
     description: str | None = None
+
+
+class GuideIn(BaseModel):
+    type: Literal[tuple(projects.OUTLINES)]  # type: ignore[valid-type]
+    done: list[str] = Field(default=[], max_length=200)
 
 
 class CopyIn(BaseModel):
@@ -65,6 +70,16 @@ def restore_archived(name: str) -> dict[str, Any]:
 def delete_archived(name: str) -> dict[str, bool]:
     projects.delete_archived(name)
     return {"ok": True}
+
+
+@global_router.get("/projects/{slug}/guide")
+def get_guide(slug: str) -> dict[str, Any]:
+    return projects.guide(slug)
+
+
+@global_router.put("/projects/{slug}/guide")
+def put_guide(slug: str, body: GuideIn) -> dict[str, Any]:
+    return projects.guide(slug, body.type, body.done)
 
 
 @global_router.get("/projects/{slug}")

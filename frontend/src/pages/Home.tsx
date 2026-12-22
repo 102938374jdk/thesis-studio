@@ -4,8 +4,10 @@ import { Archive, Copy, Download, FlaskConical, Pencil, Plus, Upload } from "luc
 import { useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { toast } from "sonner"
+import { TypeSelect } from "@/components/guide/TypeSelect"
+import { ALL } from "@/components/guide/routes"
 import { Load } from "@/components/shared"
-import { Button, Confirm, Dialog, Empty, Field, Input, Select, Textarea } from "@/components/ui"
+import { Button, Confirm, Dialog, Empty, Field, Input, Textarea } from "@/components/ui"
 import { request } from "@/lib/api"
 import type { Project } from "@/lib/types"
 import { nf } from "@/lib/utils"
@@ -70,7 +72,7 @@ export default function Home() {
       <Archived />
       {edit && <EditDialog edit={edit} onClose={() => setEdit(null)} pending={run.isPending} onSubmit={(name, description, outline) => {
         const p = edit.project
-        if (edit.mode === "new") open(() => request<Project>("POST", "/projects", { name, description, outline }), "library")
+        if (edit.mode === "new") open(() => request<Project>("POST", "/projects", { name, description, outline }), "guide")
         else if (edit.mode === "copy") run.mutate(() => request<Project>("POST", `/projects/${p!.slug}/copy`, { name }))
         else run.mutate(() => request<Project>("PATCH", `/projects/${p!.slug}`, { name, description }))
       }} />}
@@ -120,13 +122,8 @@ function EditDialog({ edit, onClose, onSubmit, pending }: { edit: NonNullable<Ed
     <Dialog open onOpenChange={onClose} title={title}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSubmit(name.trim(), desc.trim(), outline) }}>
         <Field label="論文題目或專案名稱"><Input value={name} onChange={(e) => setName(e.target.value)} autoFocus required maxLength={200} /></Field>
-        {edit.mode === "new" && <Field label="你的研究怎麼做？" hint="會照這個類型排好五章的小節，之後都可以改。">
-          <Select value={outline} onChange={(e) => setOutline(e.target.value)}>
-            <option value="mixed">還不確定，或問卷加訪談</option>
-            <option value="survey">發問卷，看現況和關係</option>
-            <option value="experiment">教學實驗，比較有沒有效</option>
-            <option value="qualitative">訪談或觀察</option>
-          </Select>
+        {edit.mode === "new" && <Field label="你的研究怎麼做？" hint={`${ALL.find((r) => r.id === outline)?.eg}。會照這個類型排好章節和步驟，之後都可以改。`}>
+          <TypeSelect value={outline} onChange={(e) => setOutline(e.target.value)} />
         </Field>}
         {edit.mode !== "copy" && <Field label="說明（可留空）"><Textarea value={desc} onChange={(e) => setDesc(e.target.value)} /></Field>}
         <div className="flex justify-end"><Button type="submit" loading={pending}>{title}</Button></div>
