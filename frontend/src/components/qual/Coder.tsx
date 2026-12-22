@@ -6,7 +6,8 @@ import { flatten, indent, PALETTE, toCodePoint, type Code, type Coding, type Tra
 interface Suggestion { name: string; start: number; end: number; quote: string; reason: string }
 type Sel = { start: number; end: number; quote: string }
 
-export function Coder({ t, codes }: { t: Transcript; codes: Code[] }) {
+/** second：第二位編碼者。看不到第一位的標記，資料另外存 */
+export function Coder({ t, codes, second = false }: { t: Transcript; codes: Code[]; second?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [sel, setSel] = useState<Sel | null>(null)
   const [codeId, setCodeId] = useState("")
@@ -36,9 +37,9 @@ export function Coder({ t, codes }: { t: Transcript; codes: Code[] }) {
 
   const done = () => { setSel(null); setNewName(""); setMemo(""); window.getSelection()?.removeAllRanges() }
   const createCode = useSend<string, Code>((name) => ({ method: "POST", path: "/codes", body: { name, color: PALETTE[codes.length % PALETTE.length] } }))
-  const addCoding = useSend<Sel & { code_id: number; memo: string }>((v) => ({ method: "POST", path: "/codings", body: { transcript_id: t.id, code_id: v.code_id, start: v.start, end: v.end, memo: v.memo } }), { success: "已編碼" })
+  const addCoding = useSend<Sel & { code_id: number; memo: string }>((v) => ({ method: "POST", path: second ? "/second-codings" : "/codings", body: { transcript_id: t.id, code_id: v.code_id, start: v.start, end: v.end, memo: v.memo } }), { success: "已編碼" })
   const patch = useSend<{ id: number; memo?: string; code_id?: number }>(({ id, ...body }) => ({ method: "PATCH", path: `/codings/${id}`, body }), { success: "已更新" })
-  const remove = useSend<number>((id) => ({ method: "DELETE", path: `/codings/${id}` }), { success: "已刪除" })
+  const remove = useSend<number>((id) => ({ method: "DELETE", path: `/${second ? "second-codings" : "codings"}/${id}` }), { success: "已刪除" })
   const suggest = useSend<void, { provider: string; suggestions: Suggestion[] }>(() => ({ method: "POST", path: `/transcripts/${t.id}/suggest-codes` }),
     { onSuccess: (d) => setSuggestions({ provider: d.provider, items: d.suggestions }) })
 
@@ -71,7 +72,7 @@ export function Coder({ t, codes }: { t: Transcript; codes: Code[] }) {
   return (
     <div className="min-w-0 space-y-4">
       <Card>
-        <CardTitle sub="反白文字即可編碼；點有底色的段落看備註" actions={<Button size="sm" variant="outline" loading={suggest.isPending} onClick={() => suggest.mutate()}>建議編碼</Button>}>
+        <CardTitle sub="反白文字即可編碼；點有底色的段落看備註" actions={!second && <Button size="sm" variant="outline" loading={suggest.isPending} onClick={() => suggest.mutate()}>建議編碼</Button>}>
           {t.title}{t.participant && `（${t.participant}）`}
         </CardTitle>
         <div ref={box} className="text-[15px] leading-[2.4] break-words whitespace-pre-wrap">
@@ -99,7 +100,7 @@ export function Coder({ t, codes }: { t: Transcript; codes: Code[] }) {
                 {flatten(codes).map(({ code, depth }) => <option key={code.id} value={code.id}>{indent(depth)}{code.name}</option>)}
               </Select>
               {codeId === "new" && <Input aria-label="新編碼名稱" className="w-48" placeholder="新編碼名稱" value={newName} onChange={(e) => setNewName(e.target.value)} />}
-              <Input aria-label="備註" className="w-48" placeholder="備註（可空）" value={memo} onChange={(e) => setMemo(e.target.value)} />
+              {!second && <Input aria-label="備註" className="w-48" placeholder="備註（可空）" value={memo} onChange={(e) => setMemo(e.target.value)} />}
               <Button disabled={!codeId || (codeId === "new" && !newName.trim())} loading={busy} onClick={apply}>套用</Button>
               <Button variant="outline" onClick={done}>取消</Button>
             </div>
@@ -131,14 +132,14 @@ export function Coder({ t, codes }: { t: Transcript; codes: Code[] }) {
               <div key={c.id} className="space-y-1.5 border-t border-line py-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="size-3 rounded-sm" style={{ background: c.color }} />
-                  <Select aria-label="變更編碼" className="h-7.5 w-44" value={c.code_id} onChange={(e) => patch.mutate({ id: c.id, code_id: Number(e.target.value) })}>
+                  {second ? <span>{c.code_name}</span> : <Select aria-label="變更編碼" className="h-7.5 w-44" value={c.code_id} onChange={(e) => patch.mutate({ id: c.id, code_id: Number(e.target.value) })}>
                     {codes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                  </Select>
+                  </Select>}
                   <Button size="sm" variant="danger" className="ml-auto" onClick={() => setDel(c)}>刪除</Button>
                 </div>
                 <p>「{c.quote}」</p>
-                <Textarea key={c.memo} aria-label="備註" className="min-h-9" placeholder="備註" defaultValue={c.memo}
-                  onBlur={(e) => e.target.value !== c.memo && patch.mutate({ id: c.id, memo: e.target.value })} />
+                {!second && <Textarea key={c.memo} aria-label="備註" className="min-h-9" placeholder="備註" defaultValue={c.memo}
+                  onBlur={(e) => e.target.value !== c.memo && patch.mutate({ id: c.id, memo: e.target.value })} />}
               </div>
             ))}
           </div>

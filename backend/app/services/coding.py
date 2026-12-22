@@ -30,7 +30,7 @@ def keywords(text: str) -> list[str]:
             if len(w) >= 2 and re.fullmatch(r"[\u3400-\u9fff]+", w) and w not in STOPWORDS]
 
 
-def interviewee_sentences(text: str) -> list[tuple[int, int, str]]:
+def interviewee_sentences(text: str, min_len: int = 8) -> list[tuple[int, int, str]]:
     """(start, end, sentence)，略過訪談者提問與發言者標籤。"""
     out, pos, asking = [], 0, False
     for line in text.split("\n"):
@@ -41,7 +41,7 @@ def interviewee_sentences(text: str) -> list[tuple[int, int, str]]:
             skip = label.end() if label else 0
             for m in _SENT.finditer(line, skip):
                 s = m[0].strip()
-                if len(s) >= 8:
+                if len(s) >= min_len:
                     start = pos + m.start() + len(m[0]) - len(m[0].lstrip())
                     out.append((start, start + len(s), s))
         pos += len(line) + 1
@@ -129,5 +129,7 @@ def merge(con: sqlite3.Connection, code_id: int, into_id: int) -> None:
     con.execute('DELETE FROM codings WHERE code_id=? AND id NOT IN '
                 '(SELECT MIN(id) FROM codings WHERE code_id=? GROUP BY transcript_id,start,"end")',
                 (into_id, into_id))
+    for t in ("second_codings", "memos"):
+        con.execute(f"UPDATE {t} SET code_id=? WHERE code_id=?", (into_id, code_id))
     con.execute("UPDATE joint_rows SET code_id=? WHERE code_id=?", (into_id, code_id))
     con.execute("DELETE FROM codes WHERE id=?", (code_id,))

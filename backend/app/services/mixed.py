@@ -11,7 +11,9 @@ from . import coding
 GENERIC = set("分析 相關 迴歸 回歸 檢定 描述 統計 差異 結果 量表 研究 變項 樣本 平均 得分 分數 模型 效果 教師 學生 "
               "皮爾森 多元 層次 獨立 配對 信度 因素 構面 總分 前測 後測 顯著".split())
 # 只描述資料或量表品質、沒有變項關係可對照的分析
-DESCRIPTIVE_KINDS = {"descriptives", "frequencies", "reliability", "efa", "cfa", "assumptions", "power"}
+DESCRIPTIVE_KINDS = {"descriptives", "frequencies", "reliability", "efa", "cfa", "assumptions", "power",
+                     "item_analysis", "one_sample_t", "multiple_response", "goodness_of_fit", "rater_agreement",
+                     "common_method", "data_check"}
 REGRESSION_KINDS = ("regression", "hierarchical_regression", "moderation", "mediation")
 
 
@@ -40,7 +42,7 @@ def quotes_for(con, code_id: int, limit: int = 3) -> list[dict]:
 
 
 def auto_match(con) -> dict:
-    analyses = db.all_dicts(con.execute("SELECT * FROM analyses ORDER BY id"))
+    analyses = db.all_dicts(con.execute("SELECT * FROM analyses WHERE kind NOT LIKE 'qual_%' ORDER BY id"))
     codes = db.all_dicts(con.execute("SELECT * FROM codes ORDER BY id"))
     labels: dict[int, dict[str, str]] = {
         d["id"]: {c["name"]: c.get("label") or "" for c in d["columns"]}

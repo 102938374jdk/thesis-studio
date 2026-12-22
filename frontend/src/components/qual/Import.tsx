@@ -1,6 +1,8 @@
 import { useState } from "react"
-import { Button, Checkbox, Dialog, Field, Input, Notice, Textarea } from "@/components/ui"
-import { useSend } from "@/lib/api"
+import { toast } from "sonner"
+import { Button, Checkbox, Dialog, Field, Input, Notice, Select, Textarea } from "@/components/ui"
+import { request, useProject, useSend } from "@/lib/api"
+import { SOURCES, type Attributes } from "./util"
 
 interface Hit { start: number; end: number; text: string; type: string; replacement: string }
 interface Preview { masked: string; hits: Hit[]; notice: string }
@@ -21,6 +23,9 @@ export function ImportDialog({ open, onOpenChange, onSaved }: { open: boolean; o
   const [step, setStep] = useState(1)
   const [title, setTitle] = useState("")
   const [participant, setParticipant] = useState("")
+  const [attrs, setAttrs] = useState<Attributes>({ kind: "interview", date: "" })
+  const [reading, setReading] = useState(false)
+  const { base } = useProject()
   const [text, setText] = useState("")
   const [terms, setTerms] = useState<Term[]>([])
   const [term, setTerm] = useState<Term>({ term: "", replacement: "" })
@@ -44,10 +49,10 @@ export function ImportDialog({ open, onOpenChange, onSaved }: { open: boolean; o
   const masked = parts.map((p) => (p.hit && !off.has(key(p.hit)) ? rep(p.hit) : p.text)).join("")
   const groups = [...new Map((preview?.hits ?? []).map((h) => [key(h), h])).values()]
 
-  const save = useSend<void, { id: number }>(() => ({ method: "POST", path: "/transcripts", body: { title, participant, text: masked, attributes: {}, deid_confirmed: checked } }), {
+  const save = useSend<void, { id: number }>(() => ({ method: "POST", path: "/transcripts", body: { title, participant, text: masked, attributes: attrs, deid_confirmed: checked } }), {
     success: "逐字稿已儲存",
     onSuccess: (d) => {
-      setStep(1); setTitle(""); setParticipant(""); setText(""); setTerms([]); setPreview(null); setOff(new Set()); setRenamed({}); setChecked(false)
+      setStep(1); setTitle(""); setParticipant(""); setAttrs({ kind: "interview", date: "" }); setText(""); setTerms([]); setPreview(null); setOff(new Set()); setRenamed({}); setChecked(false)
       onOpenChange(false); onSaved(d.id)
     },
   })
@@ -60,13 +65,24 @@ export function ImportDialog({ open, onOpenChange, onSaved }: { open: boolean; o
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="標題"><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
             <Field label="受訪者代號"><Input value={participant} onChange={(e) => setParticipant(e.target.value)} placeholder="例：T01" /></Field>
+            <Field label="這是什麼資料？"><Select value={attrs.kind} onChange={(e) => setAttrs({ ...attrs, kind: e.target.value })}>
+              {Object.entries(SOURCES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </Select></Field>
+            <Field label="日期（選填）"><Input type="date" value={attrs.date} onChange={(e) => setAttrs({ ...attrs, date: e.target.value })} /></Field>
           </div>
-          <Field label="選擇 .txt 檔" hint="支援 UTF-8 與 Big5，只在瀏覽器讀取">
-            <Input type="file" accept=".txt,text/plain" className="py-1.5" onChange={async (e) => {
+          <Field label="選擇 Word 或文字檔" hint={reading ? "讀取中…" : ".docx 或 .txt；讀進來後還不會儲存"}>
+            <Input type="file" accept=".docx,.txt,text/plain" className="py-1.5" onChange={async (e) => {
               const f = e.target.files?.[0]
               if (!f) return
-              setText((await readText(f)).replace(/\r\n?/g, "\n"))
-              if (!title) setTitle(f.name.replace(/\.txt$/i, ""))
+              setReading(true)
+              try {
+                if (/\.docx$/i.test(f.name)) {
+                  const body = new FormData()
+                  body.append("file", f)
+                  setText((await request<{ text: string }>("POST", `${base}/transcripts/read-file`, body)).text)
+                } else setText((await readText(f)).replace(/\r\n?/g, "\n"))
+                if (!title) setTitle(f.name.replace(/\.(txt|docx)$/i, ""))
+              } catch (err) { toast.error((err as Error).message) } finally { setReading(false) }
             }} />
           </Field>
           <Field label="或貼上文字"><Textarea className="min-h-52" value={text} onChange={(e) => setText(e.target.value.replace(/\r\n?/g, "\n"))} /></Field>

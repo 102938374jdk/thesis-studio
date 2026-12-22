@@ -2,6 +2,7 @@ import { Download } from "lucide-react"
 import { useState } from "react"
 import { Cvi } from "@/components/instruments/Cvi"
 import { Items, SpecForm } from "@/components/instruments/Editor"
+import { ResearchDocs } from "@/components/instruments/ResearchDocs"
 import type { Instrument } from "@/components/instruments/util"
 import { Load, Page } from "@/components/shared"
 import { Button, Confirm, Dialog, Empty, Field, Input, Select, Tabs } from "@/components/ui"
@@ -11,6 +12,14 @@ import { cn } from "@/lib/utils"
 const KINDS = { scale: "量表", interview: "訪談大綱" }
 
 export default function Instruments() {
+  return (
+    <Page title="問卷與訪談設計" sub="量表題項、專家效度、訪談大綱，以及同意書、邀請函和各種紀錄表。">
+      <Tabs tabs={[{ value: "tools", label: "問卷與訪談大綱", content: <Tools /> }, { value: "docs", label: "同意書與表格", content: <ResearchDocs /> }]} />
+    </Page>
+  )
+}
+
+function Tools() {
   const { base } = useProject()
   const q = useGet<Instrument[]>("/instruments")
   const [picked, setPicked] = useState<number | null>(null)
@@ -27,7 +36,8 @@ export default function Instruments() {
   )
 
   return (
-    <Page title="問卷與訪談設計" sub="量表題項、專家內容效度與半結構式訪談大綱。" actions={<Button onClick={() => setCreating(true)}>新增研究工具</Button>}>
+    <>
+      {!!q.data?.length && <div className="mb-3 flex justify-end"><Button onClick={() => setCreating(true)}>新增研究工具</Button></div>}
       <Load q={q}>{(list) => !inst ? <Empty title="還沒有研究工具" action={<Button onClick={() => setCreating(true)}>新增研究工具</Button>}>可建立量表或訪談大綱。</Empty> : (
         <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
           <ul className="space-y-1">
@@ -66,6 +76,6 @@ export default function Instruments() {
       <Confirm open={!!del} onOpenChange={(o) => !o && setDel(null)} title="刪除研究工具" confirmLabel="刪除" onConfirm={() => del && remove.mutate(del.id)}>
         「{del?.name}」的題項與專家評分會永久刪除。
       </Confirm>
-    </Page>
+    </>
   )
 }

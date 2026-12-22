@@ -122,6 +122,27 @@ CREATE TABLE IF NOT EXISTS codings (
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+-- 編碼簿的收錄規則與主軸編碼角色；第二位編碼者；研究手札
+CREATE TABLE IF NOT EXISTS code_notes (
+  code_id INTEGER PRIMARY KEY REFERENCES codes(id) ON DELETE CASCADE,
+  include TEXT NOT NULL DEFAULT '', exclude TEXT NOT NULL DEFAULT '',
+  role TEXT NOT NULL DEFAULT ''              -- causal|phenomenon|context|intervening|strategy|consequence|''
+);
+CREATE TABLE IF NOT EXISTS second_codings (  -- 只用來算一致性，不計入主要編碼的統計
+  id INTEGER PRIMARY KEY,
+  transcript_id INTEGER NOT NULL REFERENCES transcripts(id) ON DELETE CASCADE,
+  code_id INTEGER NOT NULL REFERENCES codes(id) ON DELETE CASCADE,
+  start INTEGER NOT NULL, "end" INTEGER NOT NULL, quote TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memos (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL DEFAULT 'memo',         -- memo|reflection|decision|member_check|peer
+  date TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, text TEXT NOT NULL DEFAULT '',
+  transcript_id INTEGER REFERENCES transcripts(id) ON DELETE SET NULL,
+  code_id INTEGER REFERENCES codes(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
 -- 模組 5：研究工具 -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS instruments (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL,
@@ -173,6 +194,10 @@ CREATE TABLE IF NOT EXISTS deviant_cases (
 """
 
 
+# 後來才加的表：舊專案開啟時補建。空的時候不計入同步比對，免得只是升級就被當成「改過」
+ADDED = ("code_notes", "memos", "second_codings")
+
+
 def connect(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path, check_same_thread=False, timeout=15)
     con.row_factory = sqlite3.Row
@@ -197,6 +222,9 @@ def session(path: Path) -> Iterator[sqlite3.Connection]:
     """成功 commit、例外 rollback、必定關閉（Windows 上未關閉會鎖檔）。"""
     con = connect(path)
     try:
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "codes" in have and not have.issuperset(ADDED):
+            con.executescript(SCHEMA)
         yield con
         con.commit()
     except BaseException:

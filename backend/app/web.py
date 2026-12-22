@@ -104,6 +104,8 @@ def _digest(root) -> str:
         names = [r[0] for r in con.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'chunks_fts%' ORDER BY name")]
         for n in names:
+            if n in db.ADDED and not con.execute(f'SELECT 1 FROM "{n}" LIMIT 1').fetchone():
+                continue
             h.update(f"\0{n}\0".encode())
             for row in con.execute(f'SELECT * FROM "{n}" ORDER BY rowid'):
                 h.update(repr(tuple(row)).encode())

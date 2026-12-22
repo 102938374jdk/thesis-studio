@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 export function Results({ selected, onSelect }: { selected?: number; onSelect: (id?: number) => void }) {
   const q = useGet<Analysis[]>("/analyses")
   return (
-    <Load q={q}>{(list) => {
+    <Load q={q}>{(all) => {
+      const list = all.filter((a) => !a.kind.startsWith("qual_")) // 質性的表在質性分析頁
       if (!list.length) return <Empty title="還沒有分析結果">到「執行分析」跑第一個分析，結果會保存在這裡。</Empty>
       const current = list.find((a) => a.id === selected) ?? list[0]
       return (

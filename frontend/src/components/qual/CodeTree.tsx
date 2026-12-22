@@ -2,7 +2,7 @@ import { Pencil, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { Badge, Button, Card, CardTitle, Confirm, Dialog, Field, Input, Select, Textarea } from "@/components/ui"
 import { useSend } from "@/lib/api"
-import { descendants, flatten, indent, LEVELS, PALETTE, type Code } from "./util"
+import { descendants, flatten, indent, LEVELS, PALETTE, ROLES, type Code } from "./util"
 
 type Draft = Omit<Code, "id" | "count"> & { id?: number }
 
@@ -22,7 +22,7 @@ export function CodeTree({ codes }: { codes: Code[] }) {
 
   return (
     <Card>
-      <CardTitle actions={<Button size="sm" onClick={() => setDraft({ name: "", parent_id: null, level: "open", description: "", color: PALETTE[codes.length % PALETTE.length] })}>新增編碼</Button>}>編碼樹</CardTitle>
+      <CardTitle actions={<Button size="sm" onClick={() => setDraft({ name: "", parent_id: null, level: "open", description: "", include: "", exclude: "", role: "", color: PALETTE[codes.length % PALETTE.length] })}>新增編碼</Button>}>編碼樹</CardTitle>
       {codes.length === 0 ? <p className="text-muted">還沒有編碼。新增一個，或在右側反白文字後建立。</p> : (
         <ul className="max-h-[70dvh] overflow-y-auto">
           {flatten(codes).map(({ code, depth }) => (
@@ -41,8 +41,8 @@ export function CodeTree({ codes }: { codes: Code[] }) {
         {draft && (
           <form className="space-y-3" onSubmit={(e) => {
             e.preventDefault()
-            const { id, name, parent_id, level, description, color } = draft
-            save.mutate({ id, name, parent_id, level, description, color })
+            const { id, name, parent_id, level, description, color, include, exclude, role } = draft
+            save.mutate({ id, name, parent_id, level, description, color, include, exclude, role })
           }}>
             <Field label="名稱"><Input required value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -54,7 +54,18 @@ export function CodeTree({ codes }: { codes: Code[] }) {
                 {flatten(codes).filter((x) => !banned.has(x.code.id)).map(({ code, depth }) => <option key={code.id} value={code.id}>{indent(depth)}{code.name}</option>)}
               </Select></Field>
             </div>
-            <Field label="說明"><Textarea value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+            <Field label="定義" hint="這個編碼在說什麼，一兩句話"><Textarea className="min-h-16" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+            <details>
+              <summary className="cursor-pointer text-[13px] text-muted hover:text-ink">編碼規則與主軸角色（選填）</summary>
+              <div className="mt-3 space-y-3">
+                <Field label="什麼情況要標"><Textarea className="min-h-16" value={draft.include} onChange={(e) => setDraft({ ...draft, include: e.target.value })} /></Field>
+                <Field label="什麼情況不標"><Textarea className="min-h-16" value={draft.exclude} onChange={(e) => setDraft({ ...draft, exclude: e.target.value })} /></Field>
+                <Field label="主軸編碼角色" hint="用紮根理論才需要"><Select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>
+                  <option value="">不指定</option>
+                  {Object.entries(ROLES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </Select></Field>
+              </div>
+            </details>
             <Field label="顏色"><Input type="color" className="w-20 p-1" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} /></Field>
             <div className="flex justify-end"><Button type="submit" loading={save.isPending}>儲存</Button></div>
             {draft.id && codes.length > 1 && (

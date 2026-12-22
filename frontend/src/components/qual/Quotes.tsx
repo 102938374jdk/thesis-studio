@@ -6,15 +6,16 @@ import { Button, Card, CardTitle, Checkbox, Empty, Field, Select, Table } from "
 import { useGet } from "@/lib/api"
 import { flatten, indent, type Code } from "./util"
 
-interface Quote { id: number; quote: string; title: string; participant: string; code_name: string; memo: string }
+interface Quote { id: number; quote: string; title: string; participant: string; code_name: string; memo: string; ref: string }
 interface Matrix { codes: { id: number; name: string }[]; transcripts: { id: number; title: string; participant: string }[]; matrix: number[][] }
 
-const cite = (q: Quote) => `「${q.quote}」（${q.participant || q.title}）`
 const copy = (text: string) => navigator.clipboard.writeText(text).then(() => toast.success("已複製"), () => toast.error("無法存取剪貼簿"))
 
 export function Quotes({ codes }: { codes: Code[] }) {
   const [code, setCode] = useState("")
   const [children, setChildren] = useState(true)
+  const [withRef, setWithRef] = useState(true)
+  const cite = (q: Quote) => `「${q.quote}」（${withRef ? q.ref : q.participant || q.title}）`
   const quotes = useGet<Quote[]>(`/quotes?include_children=${children}${code && `&code_id=${code}`}`)
   const matrix = useGet<Matrix>("/code-matrix")
   return (
@@ -27,7 +28,9 @@ export function Quotes({ codes }: { codes: Code[] }) {
             {flatten(codes).map(({ code: c, depth }) => <option key={c.id} value={c.id}>{indent(depth)}{c.name}</option>)}
           </Select></Field>
           <Checkbox checked={children} onCheckedChange={setChildren} label="包含子編碼" />
+          <Checkbox checked={withRef} onCheckedChange={setWithRef} label="附出處編號" />
         </div>
+        {withRef && <p className="mb-2 text-[13px] text-muted">編號是「資料類型-代號-日期-第幾段」，段號和匯出的逐字稿附錄相同。</p>}
         <Load q={quotes}>{(list) => !list.length ? <Empty title="沒有引述">先在「編碼」分頁標記逐字稿。</Empty> : (
           <ul>{list.map((q) => (
             <li key={q.id} className="flex items-start gap-2 border-t border-line py-2">

@@ -3,16 +3,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from .. import db
 from ..core.llm import provider_for_sensitive
 from ..deps import Con
-from ..services import coding, deidentify
+from ..services import coding, deidentify, qualwork
 
 router = APIRouter(prefix="/api/projects/{slug}", tags=["qual"])
 LEVELS = ("open", "axial", "selective")
+NOTES = ("include", "exclude", "role")
 
 
 class Term(BaseModel):
@@ -33,12 +34,21 @@ class TranscriptIn(BaseModel):
     deid_confirmed: bool = False
 
 
+class TranscriptPatch(BaseModel):
+    title: str | None = None
+    participant: str | None = None
+    attributes: dict[str, str] | None = None
+
+
 class CodeIn(BaseModel):
     name: str
     parent_id: int | None = None
     level: str = "open"
     description: str = ""
     color: str = "#0f766e"
+    include: str = ""
+    exclude: str = ""
+    role: str = ""
 
 
 class CodePatch(BaseModel):
@@ -47,6 +57,9 @@ class CodePatch(BaseModel):
     level: str | None = None
     description: str | None = None
     color: str | None = None
+    include: str | None = None
+    exclude: str | None = None
+    role: str | None = None
 
 
 class MergeIn(BaseModel):
@@ -110,6 +123,24 @@ def get_transcript(tid: int, con: Con):
     return t
 
 
+@router.patch("/transcripts/{tid}")
+def patch_transcript(tid: int, body: TranscriptPatch, con: Con):
+    _one(con, "transcripts", tid, "逐字稿")
+    data = {k: v for k, v in body.model_dump().items() if v is not None}
+    if "title" in data and not data["title"].strip():
+        raise HTTPException(400, "標題不可空白")
+    if data.get("attributes", {}).get("kind", "interview") not in qualwork.SOURCES:
+        raise HTTPException(400, "不支援的資料類型")
+    db.update_row(con, "transcripts", tid, data, {"title", "participant", "attributes"})
+    return get_transcript(tid, con)
+
+
+@router.post("/transcripts/read-file")
+def read_file(file: UploadFile = File(...)):
+    """把 Word 檔讀成純文字交還給前端；不儲存，後面仍要走去識別化。"""
+    return {"text": qualwork.docx_text(file.file.read())}
+
+
 @router.delete("/transcripts/{tid}")
 def delete_transcript(tid: int, con: Con):
     _one(con, "transcripts", tid, "逐字稿")
@@ -130,7 +161,9 @@ def suggest_codes(tid: int, con: Con):
 @router.get("/codes")
 def list_codes(con: Con):
     return db.all_dicts(con.execute(
-        "SELECT c.*, (SELECT COUNT(*) FROM codings g WHERE g.code_id=c.id) AS count FROM codes c ORDER BY c.id"))
+        "SELECT c.*, COALESCE(n.include,'') AS include, COALESCE(n.exclude,'') AS exclude, COALESCE(n.role,'') AS role, "
+        "(SELECT COUNT(*) FROM codings g WHERE g.code_id=c.id) AS count "
+        "FROM codes c LEFT JOIN code_notes n ON n.code_id=c.id ORDER BY c.id"))
 
 
 def _check_code(data: dict) -> None:
@@ -138,6 +171,16 @@ def _check_code(data: dict) -> None:
         raise HTTPException(400, "代碼名稱不可空白")
     if "level" in data and data["level"] not in LEVELS:
         raise HTTPException(400, "編碼層級只能是 open、axial 或 selective")
+    if data.get("role") and data["role"] not in qualwork.ROLES:
+        raise HTTPException(400, "不支援的主軸編碼角色")
+
+
+def _save_notes(con, cid: int, data: dict) -> dict:
+    con.execute("INSERT OR IGNORE INTO code_notes(code_id) VALUES(?)", (cid,)) if any(data.get(k) for k in NOTES) else None
+    for k in NOTES:
+        if k in data:
+            con.execute(f"UPDATE code_notes SET {k}=? WHERE code_id=?", (data[k], cid))
+    return next(c for c in list_codes(con) if c["id"] == cid)
 
 
 @router.post("/codes")
@@ -147,7 +190,7 @@ def create_code(body: CodeIn, con: Con):
     cid = con.execute(
         "INSERT INTO codes(parent_id,name,level,description,color) VALUES(?,?,?,?,?)",
         (body.parent_id, body.name.strip(), body.level, body.description, body.color)).lastrowid
-    return {**coding.get_code(con, cid), "count": 0}
+    return _save_notes(con, cid, body.model_dump())
 
 
 @router.patch("/codes/{cid}")
@@ -158,7 +201,7 @@ def patch_code(cid: int, body: CodePatch, con: Con):
     if "parent_id" in data:
         coding.check_parent(con, cid, data["parent_id"])
     db.update_row(con, "codes", cid, data, {"name", "parent_id", "level", "description", "color"})
-    return coding.get_code(con, cid)
+    return _save_notes(con, cid, data)
 
 
 @router.delete("/codes/{cid}")
@@ -209,14 +252,16 @@ def delete_coding(gid: int, con: Con):
 
 @router.get("/quotes")
 def quotes(con: Con, code_id: int | None = None, include_children: bool = True):
-    sql = ("SELECT g.id,g.quote,g.transcript_id,t.title,t.participant,g.code_id,c.name AS code_name,g.memo "
+    sql = ("SELECT g.id,g.quote,g.start,g.transcript_id,t.title,t.participant,g.code_id,c.name AS code_name,g.memo "
            "FROM codings g JOIN transcripts t ON t.id=g.transcript_id JOIN codes c ON c.id=g.code_id")
     args: list[int] = []
     if code_id is not None:
         coding.get_code(con, code_id)
         args = coding.subtree(con, code_id) if include_children else [code_id]
         sql += f" WHERE g.code_id IN ({','.join('?' * len(args))})"
-    return db.all_dicts(con.execute(sql + " ORDER BY g.transcript_id,g.start", args))
+    rows = db.all_dicts(con.execute(sql + " ORDER BY g.transcript_id,g.start", args))
+    texts = {t["id"]: t for t in db.all_dicts(con.execute("SELECT * FROM transcripts"))}
+    return [{**r, "ref": qualwork.ref(texts[r["transcript_id"]], r["start"])} for r in rows]
 
 
 @router.get("/code-matrix")
