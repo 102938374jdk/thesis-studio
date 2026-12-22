@@ -157,6 +157,7 @@ def first_section(client, P):
 
 def test_skeleton(client, P):
     ch = client.get(f"{P}/outline").json()
+    assert [s["id"] for s in client.get(f"{P}/sections").json()] == [s["id"] for c in ch for s in c["sections"]]
     assert [c["title"] for c in ch] == ["緒論", "文獻探討", "研究方法", "研究結果", "討論、結論與建議"] and all(c["sections"] for c in ch)
 
 

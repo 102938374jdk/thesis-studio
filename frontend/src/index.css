@@ -40,3 +40,12 @@
 .manuscript .ProseMirror > .is-ai { box-shadow: inset 3px 0 0 #7aa0c4; }
 .cite { @apply mx-0.5 rounded bg-brand-soft px-1 font-sans text-[13px] whitespace-nowrap text-brand; text-indent: 0; }
 .cite.bad { @apply bg-mark-soft text-mark; }
+
+/* 整份編輯：每章一張紙，邊界與字級同匯出的 docx（A4、左 3 其餘 2.5 公分、12 點字、1.5 倍行高） */
+.sheet { @apply mx-auto w-full max-w-[21cm] border border-line bg-surface px-5 py-8 font-manuscript shadow-sm sm:py-[2.5cm] sm:pr-[2.5cm] sm:pl-[3cm]; }
+.sheet .manuscript .ProseMirror { @apply min-h-12 text-[16px] leading-[1.75]; }
+.sheet .manuscript .ProseMirror > * { @apply my-0 px-0; }
+.sheet .manuscript .ProseMirror > .is-active { @apply bg-transparent; }
+.sheet .manuscript .ProseMirror > .is-locked { @apply bg-sunken px-3; }
+.sheet .manuscript .ProseMirror > .is-ai { @apply px-3; }
+.sheet .manuscript[data-empty="true"] .ProseMirror > p:first-child::before { content: "點這裡開始寫"; @apply pointer-events-none float-left h-0 text-muted/70; }

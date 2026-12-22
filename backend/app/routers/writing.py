@@ -86,6 +86,12 @@ def add_section(body: SectionIn, con: Con) -> dict[str, Any]:
     return w.get_section(con, sid)
 
 
+@router.get("/sections")
+def all_sections(con: Con) -> list[dict[str, Any]]:
+    return [w.get_section(con, r[0]) for r in con.execute(
+        "SELECT s.id FROM sections s JOIN chapters c ON c.id=s.chapter_id ORDER BY c.number,s.number").fetchall()]
+
+
 @router.get("/sections/{sid}")
 def get_section(sid: int, con: Con) -> dict[str, Any]:
     return w.get_section(con, sid)
